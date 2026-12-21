@@ -4,6 +4,7 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import {
   roleAtLeast,
   type Gender,
+  type PartnerKind,
   type PersonNode,
   type Role,
   type TreeData,
@@ -77,15 +78,20 @@ export async function getTree(viewer: Viewer): Promise<TreeData> {
         masked: true,
       })),
       parentChild: json.parent_child.map((r) => ({ parentId: r.parent_id, childId: r.child_id })),
-      partnerships: json.partnerships.map((r) => ({ a: r.person_a, b: r.person_b })),
+      // Anonymous viewers never learn the kind of a relationship.
+      partnerships: json.partnerships.map((r) => ({ a: r.person_a, b: r.person_b, kind: "spouse" as const })),
     };
   }
 
-  const [persons, pc, ps] = await Promise.all([
+  const [persons, pc, psWithKind] = await Promise.all([
     supabase.from("persons").select("*").is("deleted_at", null).order("created_at"),
     supabase.from("parent_child").select("parent_id, child_id"),
-    supabase.from("partnerships").select("person_a, person_b"),
+    supabase.from("partnerships").select("person_a, person_b, kind"),
   ]);
+  // Before migration 0002 is applied the `kind` column does not exist: fall back so nothing disappears.
+  const ps = psWithKind.error
+    ? await supabase.from("partnerships").select("person_a, person_b")
+    : psWithKind;
 
   const rows = persons.data ?? [];
   const paths = rows.map((r) => r.pfp_path as string | null).filter((p): p is string => !!p);
@@ -117,8 +123,8 @@ export async function getTree(viewer: Viewer): Promise<TreeData> {
     parentChild: (pc.data ?? [])
       .filter((r) => ids.has(r.parent_id) && ids.has(r.child_id))
       .map((r) => ({ parentId: r.parent_id, childId: r.child_id })),
-    partnerships: (ps.data ?? [])
+    partnerships: ((ps.data ?? []) as { person_a: string; person_b: string; kind?: string }[])
       .filter((r) => ids.has(r.person_a) && ids.has(r.person_b))
-      .map((r) => ({ a: r.person_a, b: r.person_b })),
+      .map((r) => ({ a: r.person_a, b: r.person_b, kind: (r.kind === "girlfriend" ? "girlfriend" : "spouse") as PartnerKind })),
   };
 }

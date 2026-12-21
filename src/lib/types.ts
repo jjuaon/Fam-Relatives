@@ -25,10 +25,12 @@ export interface PersonNode {
   notes?: string | null;
 }
 
+export type PartnerKind = "spouse" | "girlfriend";
+
 export interface TreeData {
   persons: PersonNode[];
   parentChild: { parentId: string; childId: string }[];
-  partnerships: { a: string; b: string }[];
+  partnerships: { a: string; b: string; kind: PartnerKind }[];
 }
 
 export interface Viewer {

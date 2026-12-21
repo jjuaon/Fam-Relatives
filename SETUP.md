@@ -4,7 +4,8 @@ Everything below must be done by you (I can't create your Supabase project or Go
 
 ## 1. Supabase project
 1. Create a project at supabase.com (note: free projects pause after ~7 days of no traffic; see "Keep it awake").
-2. SQL editor: paste and run `supabase/migrations/0001_init.sql` (once).
+2. SQL editor: paste and run `supabase/migrations/0001_init.sql` (once), then `0002_partner_kind.sql` (once).
+   0002 adds spouse/girlfriend kinds and the rules "one spouse per person, at most 2 parents".
 3. Settings → API: copy the project URL and the anon/publishable key.
 4. Copy `.env.local.example` to `.env.local` and fill in the two values.
 

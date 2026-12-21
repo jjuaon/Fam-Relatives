@@ -5,6 +5,7 @@ import dagre from "@dagrejs/dagre";
 import {
   Background,
   BackgroundVariant,
+  BaseEdge,
   Controls,
   Handle,
   MiniMap,
@@ -12,8 +13,10 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
+  getSmoothStepPath,
   useReactFlow,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
 } from "@xyflow/react";
@@ -24,20 +27,28 @@ import PersonPanel from "@/components/PersonPanel";
 import PersonSearch from "@/components/PersonSearch";
 import type { Lang } from "@/lib/format";
 import type { Dict } from "@/lib/i18n";
-import { pickDefaultFocus } from "@/lib/hourglass";
+import { buildIndex, pickDefaultFocus } from "@/lib/hourglass";
+import { checkAdd, nextPartnerKind, type AddCheck } from "@/lib/relations";
 import { computeStats, lifeInfo, scopeFor } from "@/lib/stats";
-import type { PersonNode, TreeData } from "@/lib/types";
+import type { PartnerKind, PersonNode, TreeData } from "@/lib/types";
 
 const NODE_W = 208;
 const NODE_H = 68;
 const UNION = 12;
+// Horizontal distances (px) from a card's right edge, so each family has its own tidy "trunk" line.
+const BRACKET = 20; // vertical bar joining two partners who have children
+const DOT = 46; // the couple's junction dot
+const BUS = 86; // vertical line shared by all the couple's children
+const BUS_STEP = 20; // extra offset per additional couple of the same person, so trunks never merge
+const SOLO_BUS = 110; // trunk for a single parent (kept apart from a couple's trunk)
+const UNIT_GAP = 24; // gap between stacked partners; holds the short bar that joins them
 
 // Palette
 const INK = "#355872";
 const SKY = "#7AAACE";
 
 type PersonData = { person: PersonNode; selected: boolean; mine: boolean; life: string | null; draft: boolean };
-type UnionData = { a: string; b: string; kids: string[] };
+type UnionData = { a: string; b: string; kids: string[]; kind: PartnerKind; slot: number };
 
 function PersonFlowNode({ data }: NodeProps<Node<PersonData>>) {
   const { person, selected, mine, life, draft } = data;
@@ -55,7 +66,8 @@ function PersonFlowNode({ data }: NodeProps<Node<PersonData>>) {
       }`}
       style={{ width: NODE_W, height: NODE_H }}
     >
-      <Handle type="target" position={Position.Left} className="!opacity-0" />
+      <Handle id="l" type="target" position={Position.Left} className="!opacity-0" />
+      <Handle id="t" type="target" position={Position.Top} className="!opacity-0" />
       <Avatar person={person} size={42} />
       <span className="flex min-w-0 flex-col leading-tight">
         <span className={`truncate text-base font-semibold ${draft && !person.nickname.trim() ? "italic text-ink/50" : "text-ink"}`}>
@@ -64,7 +76,8 @@ function PersonFlowNode({ data }: NodeProps<Node<PersonData>>) {
         {surname && <span className="truncate text-xs text-ink/65">{surname}</span>}
         {life && <span className="truncate text-[11px] text-ink/55">{life}</span>}
       </span>
-      <Handle type="source" position={Position.Right} className="!opacity-0" />
+      <Handle id="r" type="source" position={Position.Right} className="!opacity-0" />
+      <Handle id="b" type="source" position={Position.Bottom} className="!opacity-0" />
     </div>
   );
 }
@@ -72,18 +85,40 @@ function PersonFlowNode({ data }: NodeProps<Node<PersonData>>) {
 function UnionFlowNode() {
   return (
     <div className="h-full w-full rounded-full border-2 border-cream bg-sky shadow">
-      <Handle type="target" position={Position.Left} className="!opacity-0" />
-      <Handle type="source" position={Position.Right} className="!opacity-0" />
+      <Handle id="l" type="target" position={Position.Left} className="!opacity-0" />
+      <Handle id="r" type="source" position={Position.Right} className="!opacity-0" />
     </div>
   );
 }
 
+/** Orthogonal edge whose vertical segment sits at a fixed x, so edges of one family share one trunk. */
+function TreeEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, style }: EdgeProps) {
+  const [path] = getSmoothStepPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+    borderRadius: 14,
+    centerX: (data as { busX?: number } | undefined)?.busX,
+  });
+  return <BaseEdge id={id} path={path} style={style} />;
+}
+
 const nodeTypes = { person: PersonFlowNode, union: UnionFlowNode };
+const edgeTypes = { tree: TreeEdge };
 
 const DRAFT_ID = "__draft__";
 
 /** The tree plus the person being added, wired up the way the saved person will be. */
-function withDraft(tree: TreeData, rel: RelKind, anchorId: string, otherParentId: string): TreeData {
+function withDraft(
+  tree: TreeData,
+  rel: RelKind,
+  anchorId: string,
+  otherParentId: string,
+  kind: PartnerKind,
+): TreeData {
   const persons: PersonNode[] = [...tree.persons, { id: DRAFT_ID, nickname: "", gender: "unknown", masked: false }];
   const parentChild = [...tree.parentChild];
   const partnerships = [...tree.partnerships];
@@ -93,96 +128,250 @@ function withDraft(tree: TreeData, rel: RelKind, anchorId: string, otherParentId
     if (otherParentId) parentChild.push({ parentId: otherParentId, childId: DRAFT_ID });
   } else if (rel === "parent") {
     parentChild.push({ parentId: DRAFT_ID, childId: anchorId });
-    if (parentsOfAnchor.length === 1) partnerships.push({ a: parentsOfAnchor[0], b: DRAFT_ID });
+    if (parentsOfAnchor.length === 1) {
+      partnerships.push({ a: parentsOfAnchor[0], b: DRAFT_ID, kind: nextPartnerKind(tree, parentsOfAnchor[0]) });
+    }
   } else if (rel === "sibling") {
     for (const parentId of parentsOfAnchor) parentChild.push({ parentId, childId: DRAFT_ID });
   } else {
-    partnerships.push({ a: anchorId, b: DRAFT_ID });
+    partnerships.push({ a: anchorId, b: DRAFT_ID, kind });
   }
   return { persons, parentChild, partnerships };
 }
 
 /**
- * Left-to-right layout. Each couple becomes a tiny "union" node: both partners
- * point to it and their children hang after it, so partners stay together.
+ * Left-to-right layout built from "family units". Everyone linked by a partnership
+ * (spouse or girlfriend) belongs to one unit, drawn as a tight vertical stack of cards, so
+ * partners always sit right next to each other. dagre only positions whole units
+ * (one per generation column); the little junction dot for a couple's children is
+ * then placed by hand just right of the couple. A couple with no children has no
+ * dot at all: a short vertical bar between the two cards joins them instead.
  */
 function layout(tree: TreeData) {
-  const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: "LR", nodesep: 24, ranksep: 96 });
-  g.setDefaultEdgeLabel(() => ({}));
+  const { byId, parentsOf, childrenOf, partnersOf, partnerKind } = buildIndex(tree);
+  const keyOf = (a: string, b: string) => [a, b].sort().join("|");
+  const kindOf = (a: string, b: string): PartnerKind => partnerKind.get(keyOf(a, b)) ?? "spouse";
+  const hasParents = (id: string) => (parentsOf.get(id)?.length ?? 0) > 0;
 
-  const parentsOf = new Map<string, Set<string>>();
-  for (const r of tree.parentChild) {
-    if (!parentsOf.has(r.childId)) parentsOf.set(r.childId, new Set());
-    parentsOf.get(r.childId)!.add(r.parentId);
+  // 1. Units = connected groups of partners.
+  const orderUnit = (members: string[]) => {
+    if (members.length < 3) {
+      return [...members].sort((a, b) => Number(hasParents(b)) - Number(hasParents(a)));
+    }
+    const degree = (id: string) => (partnersOf.get(id) ?? []).filter((x) => members.includes(x)).length;
+    const start = [...members].sort(
+      (a, b) => degree(b) - degree(a) || Number(hasParents(b)) - Number(hasParents(a)),
+    )[0];
+    const spouses = members.filter(
+      (m) => m !== start && (partnersOf.get(start) ?? []).includes(m) && kindOf(start, m) === "spouse",
+    );
+    const rest = members.filter((m) => m !== start && !spouses.includes(m));
+    return [...spouses, start, ...rest]; // spouse above, girlfriends below
+  };
+
+  const unitOf = new Map<string, number>();
+  const units: string[][] = [];
+  for (const p of tree.persons) {
+    if (unitOf.has(p.id)) continue;
+    const members: string[] = [];
+    const queue = [p.id];
+    unitOf.set(p.id, units.length);
+    while (queue.length) {
+      const id = queue.shift()!;
+      members.push(id);
+      for (const other of partnersOf.get(id) ?? []) {
+        if (byId.has(other) && !unitOf.has(other)) {
+          unitOf.set(other, units.length);
+          queue.push(other);
+        }
+      }
+    }
+    units.push(orderUnit(members));
   }
 
-  const unionKey = (a: string, b: string) => [a, b].sort().join("|");
-  const unions = new Map<string, UnionData>();
-  for (const s of tree.partnerships) unions.set(unionKey(s.a, s.b), { a: s.a, b: s.b, kids: [] });
+  // 2. dagre places the units (rank = generation).
+  const unitHeight = (n: number) => n * NODE_H + (n - 1) * UNIT_GAP;
+  const g = new dagre.graphlib.Graph();
+  g.setGraph({ rankdir: "LR", nodesep: 40, ranksep: 170 });
+  g.setDefaultEdgeLabel(() => ({}));
+  units.forEach((members, i) => g.setNode(`unit:${i}`, { width: NODE_W, height: unitHeight(members.length) }));
+  // Edges are added in the same top-to-bottom order as the parents are stacked, so dagre keeps
+  // each couple's children next to each other and in matching order (fewer crossing lines).
+  const seenUnitEdge = new Set<string>();
+  units.forEach((members, a) => {
+    const childRank = new Map<string, { sum: number; n: number }>();
+    members.forEach((parent, idx) => {
+      for (const r of tree.parentChild) {
+        if (r.parentId !== parent || !byId.has(r.childId)) continue;
+        const cur = childRank.get(r.childId) ?? { sum: 0, n: 0 };
+        childRank.set(r.childId, { sum: cur.sum + idx, n: cur.n + 1 });
+      }
+    });
+    const ordered = [...childRank.entries()].sort((x, y) => x[1].sum / x[1].n - y[1].sum / y[1].n);
+    for (const [child] of ordered) {
+      const b = unitOf.get(child);
+      if (b === undefined || a === b) continue;
+      const k = `${a}>${b}`;
+      if (seenUnitEdge.has(k)) continue;
+      seenUnitEdge.add(k);
+      g.setEdge(`unit:${a}`, `unit:${b}`);
+    }
+  });
+  dagre.layout(g);
 
+  // A person with partners on both sides: put the partner whose children sit higher on top, so the
+  // couples' child lines do not have to cross.
+  const childY = (parent: string, withPartner?: string) => {
+    const ys = (childrenOf.get(parent) ?? [])
+      .filter((c) => byId.has(c) && (withPartner === undefined || (parentsOf.get(c) ?? []).includes(withPartner)))
+      .map((c) => g.node(`unit:${unitOf.get(c)}`).y);
+    return ys.length ? ys.reduce((x, y) => x + y, 0) / ys.length : null;
+  };
+  units.forEach((members, i) => {
+    if (members.length !== 3) return;
+    const [first, mid, last] = members;
+    const yFirst = childY(first, mid) ?? childY(first);
+    const yLast = childY(last, mid) ?? childY(last);
+    if (yFirst !== null && yLast !== null && yFirst > yLast) units[i] = [last, mid, first];
+  });
+
+  const personPos = new Map<string, { x: number; y: number }>();
+  units.forEach((members, i) => {
+    const n = g.node(`unit:${i}`);
+    const top = n.y - unitHeight(members.length) / 2;
+    members.forEach((id, k) => personPos.set(id, { x: n.x - NODE_W / 2, y: top + k * (NODE_H + UNIT_GAP) }));
+  });
+  const centerY = (id: string) => personPos.get(id)!.y + NODE_H / 2;
+  const rightOf = (id: string) => personPos.get(id)!.x + NODE_W;
+
+  // 3. Edges, couple dots, and the short bars between partners.
   const edges: Edge[] = [];
   const edgeIds = new Set<string>();
-  const addEdge = (source: string, target: string) => {
-    const id = `${source}->${target}`;
+  const addEdge = (
+    id: string,
+    source: string,
+    target: string,
+    opts: {
+      sh: string;
+      th: string;
+      type: "tree" | "straight";
+      busX?: number;
+      dashed?: boolean;
+      color?: string;
+      width?: number;
+    },
+  ) => {
     if (edgeIds.has(id)) return;
     edgeIds.add(id);
-    g.setEdge(source, target);
     edges.push({
       id,
       source,
       target,
-      type: "smoothstep",
-      pathOptions: { borderRadius: 18 },
-      style: { stroke: SKY, strokeWidth: 2 },
+      sourceHandle: opts.sh,
+      targetHandle: opts.th,
+      type: opts.type,
+      data: opts.busX === undefined ? undefined : { busX: opts.busX },
+      style: {
+        stroke: opts.color ?? SKY,
+        strokeWidth: opts.width ?? 2,
+        strokeDasharray: opts.dashed ? "5 5" : undefined,
+      },
     } as Edge);
   };
 
-  for (const p of tree.persons) g.setNode(p.id, { width: NODE_W, height: NODE_H });
-  for (const [key, u] of unions) {
-    g.setNode(`u:${key}`, { width: UNION, height: UNION });
-    addEdge(u.a, `u:${key}`);
-    addEdge(u.b, `u:${key}`);
-  }
-
-  for (const [child, parents] of parentsOf) {
-    const list = [...parents];
-    // Find a couple among this child's parents; otherwise connect parents directly.
-    let used = false;
-    for (let i = 0; i < list.length && !used; i++) {
-      for (let j = i + 1; j < list.length && !used; j++) {
-        const key = unionKey(list[i], list[j]);
-        const u = unions.get(key);
-        if (u) {
-          addEdge(`u:${key}`, child);
-          u.kids.push(child);
-          used = true;
-        }
+  const dots = new Map<string, UnionData>();
+  const pending: (() => void)[] = []; // children edges: need the trunk slots decided first
+  for (const [child, rawParents] of parentsOf) {
+    if (!byId.has(child)) continue;
+    const parents = rawParents.filter((p) => byId.has(p));
+    let pair: [string, string] | null = null;
+    for (let i = 0; i < parents.length && !pair; i++) {
+      for (let j = i + 1; j < parents.length && !pair; j++) {
+        if ((partnersOf.get(parents[i]) ?? []).includes(parents[j])) pair = [parents[i], parents[j]];
       }
     }
-    if (!used) for (const parent of list) addEdge(parent, child);
+    if (pair) {
+      const key = keyOf(pair[0], pair[1]);
+      let dot = dots.get(key);
+      if (!dot) {
+        dot = { a: pair[0], b: pair[1], kids: [], kind: kindOf(pair[0], pair[1]), slot: 0 };
+        dots.set(key, dot);
+      }
+      dot.kids.push(child);
+      const owner = dot;
+      pending.push(() =>
+        addEdge(`u:${key}->${child}`, `u:${key}`, child, {
+          sh: "r",
+          th: "l",
+          type: "tree",
+          busX: rightOf(pair![0]) + BUS + owner.slot * BUS_STEP,
+        }),
+      );
+      for (const p of parents) {
+        if (p !== pair[0] && p !== pair[1]) {
+          addEdge(`${p}->${child}`, p, child, { sh: "r", th: "l", type: "tree", busX: rightOf(p) + SOLO_BUS });
+        }
+      }
+    } else {
+      for (const p of parents) {
+        addEdge(`${p}->${child}`, p, child, { sh: "r", th: "l", type: "tree", busX: rightOf(p) + SOLO_BUS });
+      }
+    }
   }
 
-  dagre.layout(g);
-
-  const personPos = new Map<string, { x: number; y: number }>();
-  for (const p of tree.persons) {
-    const pos = g.node(p.id);
-    personPos.set(p.id, { x: pos.x - NODE_W / 2, y: pos.y - NODE_H / 2 });
+  // Couples that share a person: the upper couple gets the trunk closest to the cards, so their lines
+  // never have to cross the lower couple's trunk.
+  const dotInfo = [...dots.values()].map((d) => ({ d, y: (centerY(d.a) + centerY(d.b)) / 2 }));
+  for (const x of dotInfo) {
+    x.d.slot = dotInfo.filter(
+      (o) => o !== x && o.y < x.y && [o.d.a, o.d.b].some((p) => p === x.d.a || p === x.d.b),
+    ).length;
   }
+  pending.forEach((run) => run());
+
   const unionNodes: Node<UnionData>[] = [];
-  for (const [key, u] of unions) {
-    const pos = g.node(`u:${key}`);
+  for (const [key, d] of dots) {
+    const x = rightOf(d.a) + DOT;
+    const y = (centerY(d.a) + centerY(d.b)) / 2;
     unionNodes.push({
       id: `u:${key}`,
       type: "union",
-      position: { x: pos.x - UNION / 2, y: pos.y - UNION / 2 },
-      data: u,
+      position: { x: x - UNION / 2, y: y - UNION / 2 },
+      data: d,
       style: { width: UNION, height: UNION },
       selectable: false,
       draggable: false,
     });
+    for (const p of [d.a, d.b]) {
+      addEdge(`${p}->u:${key}`, p, `u:${key}`, {
+        sh: "r",
+        th: "l",
+        type: "tree",
+        busX: rightOf(p) + BRACKET,
+        dashed: d.kind === "girlfriend",
+      });
+    }
   }
+
+  // Partners that sit next to each other get a short bar: solid = spouse, dashed = girlfriend.
+  for (const s of tree.partnerships) {
+    const members = units[unitOf.get(s.a) ?? -1];
+    if (!members) continue;
+    const ia = members.indexOf(s.a);
+    const ib = members.indexOf(s.b);
+    if (Math.abs(ia - ib) !== 1) continue;
+    if (dots.has(keyOf(s.a, s.b))) continue; // couples with children are joined by the curved bracket only
+    const [top, bottom] = ia < ib ? [s.a, s.b] : [s.b, s.a];
+    addEdge(`link:${top}|${bottom}`, top, bottom, {
+      sh: "b",
+      th: "t",
+      type: "straight",
+      dashed: s.kind === "girlfriend",
+      color: s.kind === "girlfriend" ? SKY : INK,
+      width: 3,
+    });
+  }
+
   return { personPos, unionNodes, edges };
 }
 
@@ -196,6 +385,8 @@ interface Props {
   canDelete: boolean;
   today: string;
 }
+
+const FIT = { padding: 0.3, maxZoom: 1.1 }; // roomy enough to clear the search box and controls
 
 // Phones in portrait cannot show a wide left-to-right tree legibly, so there we
 // zoom to the relevant branch instead of fitting everyone into view.
@@ -214,9 +405,10 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
   const dNickname = draft?.nickname ?? "";
   const dLastName = draft?.lastName ?? "";
   const dGender = draft?.gender ?? "unknown";
+  const dKind = draft?.kind ?? "spouse";
   const layoutTree = useMemo(
-    () => (dRel && dAnchor ? withDraft(tree, dRel, dAnchor, dOther) : tree),
-    [tree, dRel, dAnchor, dOther],
+    () => (dRel && dAnchor ? withDraft(tree, dRel, dAnchor, dOther, dKind) : tree),
+    [tree, dRel, dAnchor, dOther, dKind],
   );
 
   const base = useMemo(() => layout(layoutTree), [layoutTree]);
@@ -302,7 +494,7 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
           maxZoom: 1.2,
         });
       } else if (!narrow) {
-        fitView({ duration: 600, padding: 0.25, maxZoom: 1.1 });
+        fitView({ duration: 600, ...FIT });
       }
     }, 140);
     return () => window.clearTimeout(timer);
@@ -314,9 +506,15 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
     setDraft(null);
     setSelectedId(id);
   };
-  const startDraft = (rel: RelKind) => {
-    if (!selected || !stats) return;
+  const checkRel = (rel: RelKind): AddCheck =>
+    selected ? checkAdd(tree, rel, selected.id) : { ok: false, reason: "needParent" };
+  const startDraft = (rel: RelKind): AddCheck => {
+    if (!selected || !stats) return { ok: false, reason: "needParent" };
+    const check = checkAdd(tree, rel, selected.id);
+    if (!check.ok) return check;
     setDraft({
+      kind: rel === "partner" ? nextPartnerKind(tree, selected.id) : "spouse",
+      note: check.note,
       rel,
       anchorId: selected.id,
       nickname: "",
@@ -324,6 +522,7 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
       gender: "unknown",
       otherParentId: rel === "child" && stats.partners.length === 1 ? stats.partners[0].id : "",
     });
+    return check;
   };
   const draftAnchor = draft ? tree.persons.find((p) => p.id === draft.anchorId) : undefined;
   const draftPartners = draft ? (computeStats(tree, draft.anchorId)?.partners ?? []) : [];
@@ -346,11 +545,12 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           nodesConnectable={false}
           nodesDraggable={false}
           elementsSelectable={false}
           fitView
-          fitViewOptions={{ padding: 0.25, maxZoom: 1.1 }}
+          fitViewOptions={FIT}
           minZoom={0.1}
           maxZoom={1.6}
           onNodeClick={(_, node) => {
@@ -421,6 +621,7 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
             canEdit={canEdit}
             canDelete={canDelete}
             onStartDraft={startDraft}
+            check={checkRel}
             onClose={() => setSelectedId(null)}
           />
         )

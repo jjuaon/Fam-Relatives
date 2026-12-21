@@ -1,4 +1,4 @@
-import type { PersonNode, TreeData } from "@/lib/types";
+import type { PartnerKind, PersonNode, TreeData } from "@/lib/types";
 
 export type RowKey =
   | "up3"
@@ -11,7 +11,7 @@ export type RowKey =
 
 export interface HourglassRow {
   key: RowKey;
-  people: { person: PersonNode; tag?: "self" | "sibling" | "partner" }[];
+  people: { person: PersonNode; tag?: "self" | "sibling" | "partner" | "girlfriend" }[];
 }
 
 const UP_KEYS: RowKey[] = ["up1", "up2", "up3"];
@@ -22,6 +22,7 @@ export function buildIndex(tree: TreeData) {
   const parentsOf = new Map<string, string[]>();
   const childrenOf = new Map<string, string[]>();
   const partnersOf = new Map<string, string[]>();
+  const partnerKind = new Map<string, PartnerKind>();
   const push = (m: Map<string, string[]>, k: string, v: string) => {
     const list = m.get(k);
     if (list) {
@@ -35,8 +36,9 @@ export function buildIndex(tree: TreeData) {
   for (const r of tree.partnerships) {
     push(partnersOf, r.a, r.b);
     push(partnersOf, r.b, r.a);
+    partnerKind.set([r.a, r.b].sort().join("|"), r.kind);
   }
-  return { byId, parentsOf, childrenOf, partnersOf };
+  return { byId, parentsOf, childrenOf, partnersOf, partnerKind };
 }
 
 /**
@@ -45,7 +47,7 @@ export function buildIndex(tree: TreeData) {
  * descendants below (up to 3 generations). Empty rows are dropped.
  */
 export function buildHourglass(tree: TreeData, focusId: string): HourglassRow[] {
-  const { byId, parentsOf, childrenOf, partnersOf } = buildIndex(tree);
+  const { byId, parentsOf, childrenOf, partnersOf, partnerKind } = buildIndex(tree);
   const focus = byId.get(focusId);
   if (!focus) return [];
 
@@ -76,7 +78,10 @@ export function buildHourglass(tree: TreeData, focusId: string): HourglassRow[] 
   for (const id of partnersOf.get(focusId) ?? []) {
     if (!seen.has(id) && byId.has(id)) {
       seen.add(id);
-      selfRow.people.push({ person: byId.get(id)!, tag: "partner" });
+      selfRow.people.push({
+        person: byId.get(id)!,
+        tag: partnerKind.get([focusId, id].sort().join("|")) === "girlfriend" ? "girlfriend" : "partner",
+      });
     }
   }
   const siblingIds = new Set<string>();

@@ -7,9 +7,10 @@ import { addRelative, type AddResult } from "@/app/admin/actions";
 import { Avatar } from "@/components/PersonCard";
 import { panelClass } from "@/components/PersonPanel";
 import type { Dict } from "@/lib/i18n";
-import { GENDERS, type Gender, type PersonNode } from "@/lib/types";
+import { GENDERS, type Gender, type PartnerKind, type PersonNode } from "@/lib/types";
 
-export type RelKind = "child" | "parent" | "sibling" | "partner";
+export type { RelKind } from "@/lib/relations";
+import type { RelKind } from "@/lib/relations";
 
 /** The person being added. Fields that change the card in the tree are kept in state. */
 export interface Draft {
@@ -19,6 +20,9 @@ export interface Draft {
   lastName: string;
   gender: Gender;
   otherParentId: string;
+  /** For partners: spouse, or girlfriend when the person already has a spouse. */
+  kind: PartnerKind;
+  note?: "girlfriend";
 }
 
 const input = "min-h-11 w-full rounded-lg border border-sky/60 bg-white px-3 py-2 text-base";
@@ -94,6 +98,15 @@ export default function DraftPanel({
         </button>
       </div>
 
+      {draft.note === "girlfriend" ? (
+        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+          {t.noteGirlfriend}
+        </p>
+      ) : (
+        <p role="status" className="rounded-lg bg-mist/30 px-3 py-2 text-sm text-ink ring-1 ring-sky/40">
+          ✓ {t.canAddOk}
+        </p>
+      )}
       <p className="text-xs text-ink/65">{t.newCardHint}</p>
 
       <form action={action} className="flex flex-col gap-3">

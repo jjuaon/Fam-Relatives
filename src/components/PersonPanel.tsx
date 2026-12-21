@@ -7,6 +7,7 @@ import {
   FaArrowDown,
   FaArrowUp,
   FaArrowsLeftRight,
+  FaCircleExclamation,
   FaCross,
   FaDiagramProject,
   FaHeart,
@@ -16,7 +17,7 @@ import {
 } from "react-icons/fa6";
 import { deletePerson } from "@/app/admin/actions";
 import { Avatar } from "@/components/PersonCard";
-import type { RelKind } from "@/components/DraftPanel";
+import type { AddCheck, RelKind } from "@/lib/relations";
 import { formatDate, type Lang } from "@/lib/format";
 import type { Dict } from "@/lib/i18n";
 import { lifeInfo, type PersonStats } from "@/lib/stats";
@@ -46,6 +47,7 @@ export default function PersonPanel({
   canEdit,
   canDelete,
   onStartDraft,
+  check,
   onClose,
 }: {
   person: PersonNode;
@@ -55,7 +57,8 @@ export default function PersonPanel({
   lang: Lang;
   canEdit: boolean;
   canDelete: boolean;
-  onStartDraft: (rel: RelKind) => void;
+  onStartDraft: (rel: RelKind) => AddCheck;
+  check: (rel: RelKind) => AddCheck;
   onClose: () => void;
 }) {
   const fullName = [person.firstName, person.lastName].filter(Boolean).join(" ");
@@ -63,6 +66,7 @@ export default function PersonPanel({
   const life = lifeInfo(person, today, lang, t.yearsUnit);
   // The edit actions live behind one pencil button so the card stays short on phones.
   const [editing, setEditing] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
 
   return (
     <aside
@@ -82,7 +86,10 @@ export default function PersonPanel({
         {canEdit && (
           <button
             type="button"
-            onClick={() => setEditing((v) => !v)}
+            onClick={() => {
+              setEditing((v) => !v);
+              setAddError(null);
+            }}
             aria-label={t.editPerson}
             aria-pressed={editing}
             title={t.editPerson}
@@ -120,22 +127,33 @@ export default function PersonPanel({
                   ["partner", t.addPartner, FaHeart],
                 ] as const
               ).map(([rel, label, Icon]) => {
-                const blocked = rel === "sibling" && stats.parents === 0;
+                const blocked = !check(rel).ok;
                 return (
                   <button
                     key={rel}
                     type="button"
-                    disabled={blocked}
-                    title={blocked ? t.needParentFirst : undefined}
-                    onClick={() => onStartDraft(rel)}
-                    className={`${btn} bg-mist/40 text-xs text-ink hover:bg-mist/70 disabled:cursor-not-allowed disabled:opacity-50`}
+                    aria-disabled={blocked}
+                    onClick={() => {
+                      const result = onStartDraft(rel);
+                      setAddError(
+                        result.ok ? null : result.reason === "parentsFull" ? t.errParentsFull : t.errNeedParent,
+                      );
+                    }}
+                    className={`${btn} bg-mist/40 text-xs text-ink hover:bg-mist/70 ${blocked ? "opacity-60" : ""}`}
                   >
                     <Icon aria-hidden /> {label}
                   </button>
                 );
               })}
             </div>
-            {stats.parents === 0 && <p className="text-xs text-ink/65">{t.needParentFirst}</p>}
+            {addError && (
+              <p
+                role="alert"
+                className="flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-800 ring-1 ring-red-200"
+              >
+                <FaCircleExclamation aria-hidden className="mt-0.5 shrink-0" /> {addError}
+              </p>
+            )}
 
         {canDelete && (
           <form
@@ -175,12 +193,6 @@ export default function PersonPanel({
       <section>
         <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink/70">{t.stats}</h3>
         <div className="grid grid-cols-3 gap-2">
-          {stats.partnerNames.length > 0 && (
-            <div className="col-span-3 rounded-xl bg-white/70 px-3 py-2 ring-1 ring-sky/30">
-              <div className="text-xs text-ink/70">{t.statPartners}</div>
-              <div className="mt-0.5 font-semibold text-ink">{stats.partnerNames.join(", ")}</div>
-            </div>
-          )}
           {life && (
             <Stat
               label={life.ageAtDeath ? `${t.statAge} ${life.ageAtDeath}` : t.statAge}

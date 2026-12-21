@@ -41,10 +41,14 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
 
   // Partnerships need their row id to delete, so fetch them with ids here.
   const supabase = await createClient();
-  const { data: partnerRows } = await supabase
-    .from("partnerships")
-    .select("id, person_a, person_b")
-    .or(`person_a.eq.${id},person_b.eq.${id}`);
+  const partnerFilter = `person_a.eq.${id},person_b.eq.${id}`;
+  const withKind = await supabase.from("partnerships").select("id, person_a, person_b, kind").or(partnerFilter);
+  // Before migration 0002 the kind column does not exist: fall back to the old shape.
+  const partnerRows = (
+    withKind.error
+      ? (await supabase.from("partnerships").select("id, person_a, person_b").or(partnerFilter)).data
+      : withKind.data
+  ) as { id: string; person_a: string; person_b: string; kind?: string }[] | null;
 
   const chip = "flex items-center gap-2 rounded-full bg-white py-1 pl-3 pr-1 ring-1 ring-sky/60";
   const xBtn = "flex size-10 items-center justify-center rounded-full text-ink/75 hover:bg-red-100 hover:text-red-700";
@@ -87,6 +91,7 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
             return (
               <li key={r.id} className={chip}>
                 {byId.get(otherId)?.nickname}
+                {r.kind === "girlfriend" && <span className="text-xs text-ink/70">({t.girlfriend})</span>}
                 <form action={removePartnership.bind(null, r.id)}>
                   <button className={xBtn} aria-label={t.remove}>
                     <FaXmark aria-hidden />

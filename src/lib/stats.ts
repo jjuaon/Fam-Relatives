@@ -1,12 +1,10 @@
 import type { Lang } from "@/lib/format";
 import { buildIndex } from "@/lib/hourglass";
-import type { PersonNode, TreeData } from "@/lib/types";
+import type { PartnerKind, PersonNode, TreeData } from "@/lib/types";
 
 export interface PersonStats {
-  /** Nicknames of partners (empty for masked viewers). */
-  partnerNames: string[];
-  /** For the "add child" form (other parent) and to know if a sibling can be added. */
-  partners: { id: string; nickname: string }[];
+  /** Partners with their kind (empty for masked viewers). */
+  partners: { id: string; nickname: string; kind: PartnerKind }[];
   parents: number;
   siblings: number;
   children: number;
@@ -111,7 +109,7 @@ function generations(tree: TreeData): Map<string, number> {
 }
 
 export function computeStats(tree: TreeData, id: string): PersonStats | null {
-  const { byId, parentsOf, childrenOf, partnersOf } = buildIndex(tree);
+  const { byId, parentsOf, childrenOf, partnersOf, partnerKind } = buildIndex(tree);
   const person = byId.get(id);
   if (!person) return null;
 
@@ -119,10 +117,15 @@ export function computeStats(tree: TreeData, id: string): PersonStats | null {
   for (const p of parentsOf.get(id) ?? []) for (const c of childrenOf.get(p) ?? []) if (c !== id) siblings.add(c);
 
   return {
-    partnerNames: person.masked ? [] : (partnersOf.get(id) ?? []).map((x) => byId.get(x)?.nickname ?? "").filter(Boolean),
     partners: person.masked
       ? []
-      : (partnersOf.get(id) ?? []).map((x) => ({ id: x, nickname: byId.get(x)?.nickname ?? "" })).filter((x) => x.nickname),
+      : (partnersOf.get(id) ?? [])
+          .map((x) => ({
+            id: x,
+            nickname: byId.get(x)?.nickname ?? "",
+            kind: (partnerKind.get([id, x].sort().join("|")) ?? "spouse") as PartnerKind,
+          }))
+          .filter((x) => x.nickname),
     parents: (parentsOf.get(id) ?? []).length,
     siblings: siblings.size,
     children: (childrenOf.get(id) ?? []).length,

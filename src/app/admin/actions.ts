@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/data";
 import { maskNickname } from "@/lib/mask";
 import { siteOrigin } from "@/lib/origin";
+import { getDict } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
 import { GENDERS, ROLES } from "@/lib/types";
 
@@ -75,11 +76,37 @@ const ignoreDuplicate = (error: { code?: string } | null) => {
   if (error && error.code !== "23505") throw error;
 };
 
+/** One spouse per person; anyone after that is saved as girlfriend. */
+async function partnerKindFor(supabase: Supabase, ...ids: string[]): Promise<"spouse" | "girlfriend"> {
+  const list = ids.join(",");
+  const { data, error } = await supabase
+    .from("partnerships")
+    .select("id")
+    .eq("kind", "spouse")
+    .or(`person_a.in.(${list}),person_b.in.(${list})`)
+    .limit(1);
+  // No `kind` column yet (migration 0002 not applied): behave like before.
+  if (error) return "spouse";
+  return data && data.length > 0 ? "girlfriend" : "spouse";
+}
+
+/** Inserts a partnership; falls back to the old shape if migration 0002 (kind column) is not applied yet. */
+async function insertPartnership(supabase: Supabase, a: string, b: string, kind: "spouse" | "girlfriend") {
+  let { error } = await supabase.from("partnerships").insert({ person_a: a, person_b: b, kind });
+  if (error && /kind/i.test(error.message ?? "") && kind === "spouse") {
+    ({ error } = await supabase.from("partnerships").insert({ person_a: a, person_b: b }));
+  }
+  return error;
+}
+
 /** Checked BEFORE the new person is inserted, so a failure never leaves an orphan behind. */
 async function assertCanLink(supabase: Supabase, rel: Rel, anchorId: string) {
-  if (rel !== "sibling") return;
+  if (rel !== "parent" && rel !== "sibling") return;
+  const { t } = await getDict();
   const { data } = await supabase.from("parent_child").select("parent_id").eq("child_id", anchorId);
-  if (!data?.length) throw new Error("Add a parent first: siblings are linked through shared parents.");
+  const count = data?.length ?? 0;
+  if (rel === "parent" && count >= 2) throw new Error(t.errParentsFull);
+  if (rel === "sibling" && count === 0) throw new Error(t.errNeedParent);
 }
 
 /**
@@ -87,7 +114,7 @@ async function assertCanLink(supabase: Supabase, rel: Rel, anchorId: string) {
  *  child   -> anchor (and optionally the other parent) become the new person's parents
  *  parent  -> new person becomes a parent of anchor; two parents are also made partners
  *  sibling -> new person gets the same parents as the anchor
- *  partner -> a partnership with the anchor
+ *  partner -> a partnership with the anchor (spouse, or girlfriend if the anchor already has a spouse)
  */
 async function linkRelative(
   supabase: Supabase,
@@ -108,9 +135,8 @@ async function linkRelative(
     const { data } = await supabase.from("parent_child").select("parent_id").eq("child_id", anchorId);
     const parents = (data ?? []).map((r) => r.parent_id as string);
     if (parents.length === 2) {
-      ignoreDuplicate(
-        (await supabase.from("partnerships").insert({ person_a: parents[0], person_b: parents[1] })).error,
-      );
+      const kind = await partnerKindFor(supabase, parents[0], parents[1]);
+      ignoreDuplicate(await insertPartnership(supabase, parents[0], parents[1], kind));
     }
   } else if (rel === "sibling") {
     const { data } = await supabase.from("parent_child").select("parent_id").eq("child_id", anchorId);
@@ -120,7 +146,8 @@ async function linkRelative(
       if (error) throw error;
     }
   } else {
-    ignoreDuplicate((await supabase.from("partnerships").insert({ person_a: anchorId, person_b: newId })).error);
+    const kind = await partnerKindFor(supabase, anchorId);
+    ignoreDuplicate(await insertPartnership(supabase, anchorId, newId, kind));
   }
 }
 
@@ -271,7 +298,8 @@ export async function addPartner(personId: string, formData: FormData) {
   const other = uuid.parse(formData.get("other"));
   if (other === personId) return;
   const supabase = await createClient();
-  const { error } = await supabase.from("partnerships").insert({ person_a: personId, person_b: other });
+  const kind = await partnerKindFor(supabase, personId, other);
+  const error = await insertPartnership(supabase, personId, other, kind);
   if (error && error.code !== "23505") throw error;
   revalidatePath("/", "layout");
 }
