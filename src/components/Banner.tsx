@@ -1,0 +1,25 @@
+import Link from "next/link";
+import { getDict } from "@/lib/i18n";
+import type { Viewer } from "@/lib/types";
+
+/** Explains the viewer's current state: setup missing, pending approval, or masked. */
+export default async function Banner({ viewer }: { viewer: Viewer }) {
+  const { t } = await getDict();
+  if (!viewer.configured) {
+    return <p className="rounded-xl bg-red-100 px-4 py-3 text-red-900">{t.notConfigured}</p>;
+  }
+  if (viewer.role === "pending") {
+    return <p className="rounded-xl bg-amber-100 px-4 py-3 text-amber-900">{t.pendingBanner}</p>;
+  }
+  if (!viewer.userId) {
+    return (
+      <p className="rounded-xl bg-amber-100 px-4 py-3 text-amber-900">
+        {t.maskedBanner}{" "}
+        <Link href="/login" className="font-semibold underline">
+          {t.login}
+        </Link>
+      </p>
+    );
+  }
+  return null;
+}
