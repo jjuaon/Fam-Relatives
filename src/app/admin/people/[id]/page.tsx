@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FaXmark } from "react-icons/fa6";
 import PersonForm from "@/components/PersonForm";
@@ -56,6 +57,9 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="flex flex-col gap-8">
+      <Link href="/admin" className="-mb-4 flex min-h-11 w-fit items-center font-medium text-ink underline">
+        ← {t.backToSettings}
+      </Link>
       <section>
         <h1 className="mb-3 text-xl font-bold">
           {t.edit}: {person.nickname}

@@ -38,7 +38,7 @@ function walk(start: string, next: (id: string) => string[], maxLevels = Infinit
 }
 
 /** Age in whole years. `today` is passed in (YYYY-MM-DD) to keep rendering pure. */
-function ageYears(birthDate: string, endDate: string): number | null {
+export function ageYears(birthDate: string, endDate: string): number | null {
   const [by, bm, bd] = birthDate.split("-").map(Number);
   const [ey, em, ed] = endDate.split("-").map(Number);
   if ([by, bm, bd, ey, em, ed].some((n) => Number.isNaN(n))) return null;
@@ -73,7 +73,7 @@ export function lifeInfo(person: PersonNode, today: string, lang: Lang, unit: st
  * child is one more than its deepest parent, and someone who married in (no parents
  * of their own) takes their spouse's generation. Bounded loop, so cycles cannot hang it.
  */
-function generations(tree: TreeData): Map<string, number> {
+export function generations(tree: TreeData): Map<string, number> {
   const { parentsOf, partnersOf } = buildIndex(tree);
   const gen = new Map<string, number>();
   const hasParents = (id: string) => (parentsOf.get(id)?.length ?? 0) > 0;

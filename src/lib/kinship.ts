@@ -26,6 +26,8 @@ export type Relation =
   | { type: "partner"; kind: PartnerKind }
   | { type: "blood"; rel: BloodRel }
   | { type: "inlaw"; rel: BloodRel; via: string; viaOf: "a" | "b"; kind: PartnerKind }
+  /** a's spouse and b's spouse are siblings (two husbands of sisters, two wives of brothers). */
+  | { type: "coinlaw"; rel: BloodRel; viaA: string; viaB: string }
   | { type: "none" };
 
 type Index = ReturnType<typeof buildIndex>;
@@ -107,6 +109,16 @@ export function relate(tree: TreeData, a: string, b: string): Relation {
   for (const p of idx.partnersOf.get(a) ?? []) {
     const rel = p === b ? null : blood(idx, p, b);
     if (rel) return { type: "inlaw", rel, via: p, viaOf: "a", kind: kindOf(a, p) };
+  }
+
+  // Two married-in people whose spouses are siblings: เพื่อนเขย / เพื่อนสะใภ้.
+  for (const pa of idx.partnersOf.get(a) ?? []) {
+    for (const pb of idx.partnersOf.get(b) ?? []) {
+      if (pa === pb || pa === b || pb === a) continue;
+      if (kindOf(a, pa) !== "spouse" || kindOf(b, pb) !== "spouse") continue;
+      const rel = blood(idx, pa, pb);
+      if (rel && rel.depthX === 1 && rel.depthY === 1) return { type: "coinlaw", rel, viaA: pa, viaB: pb };
+    }
   }
   return { type: "none" };
 }

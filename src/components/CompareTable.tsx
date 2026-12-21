@@ -87,9 +87,15 @@ export function LineageTable({
               <td />
               <th scope="col" className={th}>
                 {byId.get(rel.x)?.nickname}
+                {described.viaLabels?.[rel.x] && (
+                  <span className="block text-[11px] font-normal text-ink/60">{described.viaLabels[rel.x]}</span>
+                )}
               </th>
               <th scope="col" className={th}>
                 {byId.get(rel.y)?.nickname}
+                {described.viaLabels?.[rel.y] && (
+                  <span className="block text-[11px] font-normal text-ink/60">{described.viaLabels[rel.y]}</span>
+                )}
               </th>
             </tr>
           </thead>

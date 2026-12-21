@@ -320,7 +320,7 @@ export async function setUserRole(userId: string, formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_user_role", { p_user: userId, p_role: role });
   if (error) throw error;
-  revalidatePath("/admin/users");
+  revalidatePath("/admin");
 }
 
 export async function setUserPerson(userId: string, formData: FormData) {
@@ -330,7 +330,7 @@ export async function setUserPerson(userId: string, formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_user_person", { p_user: userId, p_person: person });
   if (error) throw error;
-  revalidatePath("/admin/users");
+  revalidatePath("/admin");
 }
 
 export async function addAllowedEmail(formData: FormData) {
@@ -342,7 +342,7 @@ export async function addAllowedEmail(formData: FormData) {
     .from("allowed_emails")
     .upsert({ email, role, created_by: viewer.userId });
   if (error) throw error;
-  revalidatePath("/admin/users");
+  revalidatePath("/admin");
 }
 
 export async function removeAllowedEmail(email: string) {
@@ -350,7 +350,7 @@ export async function removeAllowedEmail(email: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("allowed_emails").delete().eq("email", email);
   if (error) throw error;
-  revalidatePath("/admin/users");
+  revalidatePath("/admin");
 }
 
 export type InviteResult = { link?: string; error?: string } | null;

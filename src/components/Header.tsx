@@ -2,7 +2,6 @@ import Link from "next/link";
 import {
   FaAddressBook,
   FaCodeCompare,
-  FaGear,
   FaRightFromBracket,
   FaRightToBracket,
   FaSitemap,
@@ -43,9 +42,8 @@ export default async function Header() {
             <span className={label}>{t.navFocus}</span>
           </Link>
           {roleAtLeast(viewer.role, "editor") && (
-            <Link href="/admin/people" className={navLink} title={t.navAdmin}>
-              <FaGear aria-hidden />
-              <span className={label}>{t.navAdmin}</span>
+            <Link href="/admin" className={navLink}>
+              {t.navAdmin}
             </Link>
           )}
         </nav>

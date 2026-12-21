@@ -11,6 +11,8 @@ export interface Described {
   ancestorLabel: string;
   /** Label for table row k (1-based): what that generation is to the shared ancestor. */
   rowLabel: (k: number) => string;
+  /** In-law results: label for the partner(s) the connection runs through, by person id ("wife of Sam"). */
+  viaLabels?: Record<string, string>;
 }
 
 type Persons = Map<string, PersonNode>;
@@ -81,29 +83,39 @@ export function describeRelation(
   const base = describeBlood(rel, { nick, list, gender, born, lang });
   if (relation.type === "blood") return base;
 
-  const other = relation.viaOf === "b" ? b : a;
-  const word = relation.kind === "girlfriend" ? (T ? "แฟน" : "girlfriend") : T ? "คู่สมรส" : "spouse";
-  return {
-    ...base,
-    headline: T
-      ? `ไม่ได้เป็นญาติสายเลือดกัน แต่เกี่ยวข้องกันผ่าน${word}`
-      : `Not blood relatives, but connected through a ${word}`,
-    detail: T
-      ? `${nick(relation.via)} เป็น${word}ของ ${nick(other)} · ${base.headline}`
-      : `${nick(relation.via)} is the ${word} of ${nick(other)} · ${base.headline}`,
-  };
+  if (relation.type === "coinlaw") {
+    const { viaA, viaB } = relation;
+    const ga = gender(a);
+    const gb = gender(b);
+    const term = T
+      ? ga === "male" && gb === "male"
+        ? "เพื่อนเขย"
+        : ga === "female" && gb === "female"
+          ? "เพื่อนสะใภ้"
+          : "ญาติเกี่ยวดอง"
+      : ga === "male" && gb === "male"
+        ? "co-brothers-in-law"
+        : ga === "female" && gb === "female"
+          ? "co-sisters-in-law"
+          : "related by marriage";
+    const spouseLabel = (self: string, via: string) => {
+      const g = gender(via);
+      const word = T ? (g === "female" ? "ภรรยา" : g === "male" ? "สามี" : "คู่สมรส") : g === "female" ? "wife" : g === "male" ? "husband" : "spouse";
+      return T ? `${word}ของ ${nick(self)}` : `${word} of ${nick(self)}`;
+    };
+    return {
+      ...base,
+      headline: T ? `${nick(a)} และ ${nick(b)} เป็น${term}กัน` : `${nick(a)} and ${nick(b)} are ${term}`,
+      detail: T
+        ? `${nick(viaA)} (${spouseLabel(a, viaA)}) และ ${nick(viaB)} (${spouseLabel(b, viaB)}) เป็นพี่น้องกัน`
+        : `${nick(viaA)} (${spouseLabel(a, viaA)}) and ${nick(viaB)} (${spouseLabel(b, viaB)}) are siblings`,
+      viaLabels: { [viaA]: spouseLabel(a, viaA), [viaB]: spouseLabel(b, viaB) },
+    };
+  }
+  return describeInLaw(relation, a, b, { nick, list, gender, born, lang }, base);
 }
 
-function describeBlood(
-  rel: BloodRel,
-  h: {
-    nick: (id: string) => string;
-    list: (ids: string[]) => string;
-    gender: (id: string) => Gender;
-    born: (id: string) => string | null;
-    lang: Lang;
-  },
-): Described {
+function describeBlood(rel: BloodRel, h: Helpers): Described {
   const { nick, list, gender, born, lang } = h;
   const T = th(lang);
   const { x, y, depthX, depthY, ancestors } = rel;
@@ -210,4 +222,175 @@ function describeBlood(
 /** Generic ancestor word for "sibling of the …": uses the gender-neutral term. */
 function descendantTermToAncestor(n: number, lang: Lang): string {
   return ancestorTerm(n, "unknown", "unknown", lang);
+}
+
+interface Helpers {
+  nick: (id: string) => string;
+  list: (ids: string[]) => string;
+  gender: (id: string) => Gender;
+  born: (id: string) => string | null;
+  lang: Lang;
+}
+
+/** ลุง / ป้า / อา / น้า (or English), from the elder's gender, age against the parent, and the parent's gender. */
+function auntWord(elder: string, parent: string, h: Helpers): string {
+  const g = h.gender(elder);
+  const pg = h.gender(parent);
+  if (!th(h.lang)) return g === "male" ? "uncle" : g === "female" ? "aunt" : "aunt or uncle";
+  const be = h.born(elder);
+  const bp = h.born(parent);
+  const older = be && bp && be !== bp ? be < bp : null;
+  const big = g === "male" ? "ลุง" : g === "female" ? "ป้า" : "ลุงหรือป้า";
+  const small = pg === "female" ? "น้า" : pg === "male" ? "อา" : "อาหรือน้า";
+  if (older === true) return big;
+  if (older === false) return small;
+  return `${big}หรือ${small}`;
+}
+
+interface Role {
+  type: "ancestor" | "descendant" | "sibling" | "uncle" | "nibling" | "cousin";
+  n: number;
+  /** For siblings, uncles and aunts: is this person older than the other? null = unknown. */
+  older: boolean | null;
+  term: string;
+}
+
+/** What `who` (one end of a blood relation) is to the person at the other end. */
+function roleOf(rel: BloodRel, who: string, h: Helpers): Role {
+  const T = th(h.lang);
+  const isX = who === rel.x;
+  const other = isX ? rel.y : rel.x;
+  const dw = isX ? rel.depthX : rel.depthY;
+  const d0 = isX ? rel.depthY : rel.depthX;
+  const lineOther = isX ? rel.lineY : rel.lineX;
+  const bw = h.born(who);
+  const bo = h.born(other);
+  const older = bw && bo && bw !== bo ? bw < bo : null;
+  const g = h.gender(who);
+
+  if (dw === 0) {
+    const side = d0 === 2 ? h.gender(lineOther[0]) : "unknown";
+    return { type: "ancestor", n: d0, older, term: ancestorTerm(d0, g, side, h.lang) };
+  }
+  if (d0 === 0) return { type: "descendant", n: dw, older, term: descendantTerm(dw, h.lang) };
+  if (dw === 1 && d0 === 1) {
+    const term = T
+      ? older === null
+        ? "พี่หรือน้อง"
+        : `${older ? "พี่" : "น้อง"}${g === "male" ? "ชาย" : g === "female" ? "สาว" : ""}`
+      : g === "male"
+        ? "brother"
+        : g === "female"
+          ? "sister"
+          : "sibling";
+    return { type: "sibling", n: 1, older, term };
+  }
+  if (dw === 1) {
+    const term =
+      d0 === 2
+        ? auntWord(who, lineOther[0], h)
+        : T
+          ? `พี่น้องของ${ancestorTerm(d0 - 1, "unknown", "unknown", h.lang)}`
+          : `sibling of a ${ancestorTerm(d0 - 1, "unknown", "unknown", h.lang)}`;
+    return { type: "uncle", n: d0, older, term };
+  }
+  if (d0 === 1) {
+    const term = T ? "หลาน" : g === "male" ? "nephew" : g === "female" ? "niece" : "niece or nephew";
+    return { type: "nibling", n: dw, older, term };
+  }
+  const degree = Math.min(dw, d0) - 1;
+  const term = T
+    ? degree === 1
+      ? "ลูกพี่ลูกน้อง"
+      : `ลูกพี่ลูกน้องชั้นที่ ${degree}`
+    : degree === 1
+      ? "cousin"
+      : `${ordinal(degree)} cousin`;
+  return { type: "cousin", n: degree, older, term };
+}
+
+/**
+ * Related only through a partner. S = the person who is the partner, P = their partner, R = P's blood relative.
+ * Gives the Thai in-law words (ลูกเขย, พ่อตา, พี่เขย, น้องสะใภ้ ...) where they exist, otherwise a plain
+ * "spouse of …" sentence that is always correct. Girlfriends never get เขย/สะใภ้: the link is not a marriage.
+ */
+function describeInLaw(
+  relation: Extract<Relation, { type: "inlaw" }>,
+  a: string,
+  b: string,
+  h: Helpers,
+  base: Described,
+): Described {
+  const T = th(h.lang);
+  const { nick, gender } = h;
+  const S = relation.viaOf === "b" ? b : a;
+  const P = relation.via;
+  const R = relation.viaOf === "b" ? a : b;
+  const rel = relation.rel;
+  const girl = relation.kind === "girlfriend";
+  const gs = gender(S);
+  const gp = gender(P);
+  const gr = gender(R);
+
+  // What P is to S ("wife"), and what S is to P ("spouse" / "girlfriend").
+  const pToS = girl
+    ? T ? "แฟน" : "girlfriend"
+    : T
+      ? gp === "female" ? "ภรรยา" : gp === "male" ? "สามี" : "คู่สมรส"
+      : gp === "female" ? "wife" : gp === "male" ? "husband" : "spouse";
+  const sToP = girl ? (T ? "แฟน" : "girlfriend") : T ? "คู่สมรส" : "spouse";
+
+  const rPR = roleOf(rel, R, h); // what R is to P
+  const pRR = roleOf(rel, P, h); // what P is to R
+  const son = gs === "male" ? "เขย" : gs === "female" ? "สะใภ้" : "เขย/สะใภ้";
+
+  // Fallbacks that are always right: "spouse of R's brother" / "brother of S's wife".
+  let sr = T ? `${sToP}ของ${pRR.term}` : `${sToP} of the ${pRR.term}`; // what S is to R
+  let rs = T ? `${rPR.term}ของ${pToS}` : `${rPR.term} of the ${pToS}`; // what R is to S
+
+  if (!girl) {
+    if (T) {
+      if (rPR.type === "ancestor" && rPR.n === 1) {
+        sr = gs === "male" ? "ลูกเขย" : gs === "female" ? "ลูกสะใภ้" : "ลูกเขย/ลูกสะใภ้";
+        if (gr === "male" && gs !== "unknown") rs = gs === "male" ? "พ่อตา" : "พ่อสามี";
+        if (gr === "female" && gs !== "unknown") rs = gs === "male" ? "แม่ยาย" : "แม่สามี";
+      } else if (rPR.type === "ancestor" || (rPR.type === "uncle" && rPR.n === 2)) {
+        sr = rPR.type === "ancestor" && rPR.n > 2 ? `${descendantTerm(rPR.n, h.lang)}${son}` : `หลาน${son}`;
+      } else if (rPR.type === "sibling") {
+        sr = pRR.older === true ? `พี่${son}` : pRR.older === false ? `น้อง${son}` : `พี่${son}หรือน้อง${son}`;
+      } else if (rPR.type === "nibling" && pRR.type === "uncle" && pRR.n === 2 && !pRR.term.includes("หรือ")) {
+        const word = gs === "male" ? pRR.term.replace("ป้า", "ลุง") : gs === "female" ? pRR.term.replace("ลุง", "ป้า") : pRR.term;
+        sr = `${word}${son}`;
+        rs = "หลาน";
+      } else if (rPR.type === "descendant" && rPR.n === 1) {
+        sr = gs === "male" ? "พ่อเลี้ยง" : gs === "female" ? "แม่เลี้ยง" : "พ่อเลี้ยงหรือแม่เลี้ยง";
+        rs = "ลูกเลี้ยง";
+      }
+    } else if (rPR.type === "ancestor" && rPR.n === 1) {
+      sr = gs === "male" ? "son-in-law" : gs === "female" ? "daughter-in-law" : "child-in-law";
+      rs = gr === "male" ? "father-in-law" : gr === "female" ? "mother-in-law" : "parent-in-law";
+    } else if (rPR.type === "sibling") {
+      sr = gs === "male" ? "brother-in-law" : gs === "female" ? "sister-in-law" : "sibling-in-law";
+      rs = gr === "male" ? "brother-in-law" : gr === "female" ? "sister-in-law" : "sibling-in-law";
+    } else if (rPR.type === "descendant" && rPR.n === 1) {
+      sr = gs === "male" ? "stepfather" : gs === "female" ? "stepmother" : "stepparent";
+      rs = "stepchild";
+    }
+  }
+
+  const sentence = (who: string, term: string, whom: string) =>
+    T ? `${nick(who)} เป็น${term}ของ ${nick(whom)}` : `${nick(who)} is the ${term} of ${nick(whom)}`;
+  const headline =
+    S === a
+      ? `${sentence(a, sr, b)} (${sentence(b, rs, a)})`
+      : `${sentence(a, rs, b)} (${sentence(b, sr, a)})`;
+
+  return {
+    ...base,
+    headline,
+    detail: T
+      ? `เกี่ยวข้องกันผ่าน ${nick(P)} ซึ่งเป็น${pToS}ของ ${nick(S)} · ${base.headline}`
+      : `Connected through ${nick(P)}, the ${pToS} of ${nick(S)} · ${base.headline}`,
+    viaLabels: { [P]: T ? `${pToS}ของ ${nick(S)}` : `${pToS} of ${nick(S)}` },
+  };
 }

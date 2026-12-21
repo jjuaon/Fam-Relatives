@@ -206,7 +206,7 @@ export default function DraftPanel({
           </button>
         </div>
         <Link
-          href={`/admin/people?rel=${draft.rel}&of=${draft.anchorId}`}
+          href={`/admin/people/new?rel=${draft.rel}&of=${draft.anchorId}`}
           className="text-center text-sm text-ink/75 underline"
         >
           {t.moreDetails}

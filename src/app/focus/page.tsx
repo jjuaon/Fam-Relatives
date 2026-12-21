@@ -68,7 +68,7 @@ export default async function ComparePage({
                 {described.detail && <p className="mt-1.5 text-white/85">{described.detail}</p>}
               </section>
 
-              {(relation.type === "blood" || relation.type === "inlaw") && (
+              {(relation.type === "blood" || relation.type === "inlaw" || relation.type === "coinlaw") && (
                 <LineageTable
                   rel={relation.rel}
                   tree={tree}
