@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { FaAddressBook, FaChevronRight, FaRightFromBracket, FaRightToBracket } from "react-icons/fa6";
 import MobileMenu from "@/components/MobileMenu";
 import { getViewer } from "@/lib/data";
@@ -29,6 +30,20 @@ export default async function Header() {
     </Link>
   );
 
+  const drawerRow =
+    "flex min-h-16 w-full items-center justify-between border-b border-sky/25 text-left text-2xl font-semibold text-ink active:bg-mist/30";
+  const languageRow = (
+    <form action={setLang}>
+      <input type="hidden" name="lang" value={nextLang} />
+      <button type="submit" data-keep-open className={drawerRow}>
+        {t.changeLanguage}
+        <span className="rounded-full bg-white/80 px-3 py-1 text-base font-medium text-ink/70 ring-1 ring-sky/50">
+          {lang === "th" ? "English" : "ภาษาไทย"}
+        </span>
+      </button>
+    </form>
+  );
+
   const barLink = "flex h-11 items-center rounded-xl px-3 font-medium text-ink/80 hover:bg-mist/40 hover:text-ink";
 
   return (
@@ -52,6 +67,8 @@ export default async function Header() {
             <input type="hidden" name="lang" value={nextLang} />
             <button
               type="submit"
+              title={t.changeLanguage}
+              aria-label={t.changeLanguage}
               className="h-11 min-w-11 rounded-xl border border-sky/60 px-2.5 text-sm font-semibold hover:bg-mist/30"
             >
               {t.language}
@@ -82,28 +99,20 @@ export default async function Header() {
           <div className="flex min-h-full flex-col px-5 pb-6 pt-2">
             <nav className="flex flex-col">
               {links.map((l) => (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  className="flex min-h-16 items-center justify-between border-b border-sky/25 text-2xl font-semibold text-ink active:bg-mist/30"
-                >
-                  {l.label}
-                  <FaChevronRight aria-hidden className="text-base text-ink/40" />
-                </Link>
+                <Fragment key={l.href}>
+                  {/* Language sits just before the settings link. */}
+                  {l.href === "/admin" && languageRow}
+                  <Link href={l.href} className={drawerRow}>
+                    {l.label}
+                    <FaChevronRight aria-hidden className="text-base text-ink/40" />
+                  </Link>
+                </Fragment>
               ))}
+              {!links.some((l) => l.href === "/admin") && languageRow}
             </nav>
 
             <div className="mt-auto flex flex-col gap-3 pt-8">
               {viewer.userId && viewer.email && <p className="truncate text-center text-sm text-ink/60">{viewer.email}</p>}
-              <form action={setLang}>
-                <input type="hidden" name="lang" value={nextLang} />
-                <button
-                  type="submit"
-                  className="min-h-14 w-full rounded-2xl border border-sky/60 bg-white/70 text-lg font-semibold text-ink hover:bg-mist/30"
-                >
-                  {lang === "th" ? "English" : "ภาษาไทย"}
-                </button>
-              </form>
               {viewer.userId ? (
                 <form action={signOut}>
                   <button

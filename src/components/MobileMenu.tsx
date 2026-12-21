@@ -6,7 +6,7 @@ import { FaBars, FaXmark } from "react-icons/fa6";
 /**
  * Phone navigation: one hamburger button that opens a full-screen drawer sliding down from the top.
  * The brand and the items are server-rendered and passed in, so links and the sign-out / language
- * forms keep working. Tapping any link or button inside closes the drawer.
+ * forms keep working. Tapping a link or button inside closes the drawer unless it has data-keep-open.
  */
 export default function MobileMenu({
   label,
@@ -63,7 +63,9 @@ export default function MobileMenu({
         aria-label={label}
         inert={!open}
         onClick={(e) => {
-          if ((e.target as HTMLElement).closest("a, button")) setOpen(false);
+          // Links and buttons close the drawer, except ones marked data-keep-open (e.g. change language).
+          const el = (e.target as HTMLElement).closest("a, button");
+          if (el && !el.hasAttribute("data-keep-open")) setOpen(false);
         }}
         className={`fixed inset-0 z-50 flex h-dvh flex-col bg-cream transition-[transform,visibility] duration-300 ease-out motion-reduce:transition-none ${
           open ? "visible translate-y-0" : "invisible -translate-y-full"
