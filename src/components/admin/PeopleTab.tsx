@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { FaPlus } from "react-icons/fa6";
 import Pager from "@/components/admin/Pager";
 import SortHeader from "@/components/admin/SortHeader";
 import { Avatar } from "@/components/PersonCard";
@@ -157,12 +156,6 @@ export default function PeopleTab({
               {t.clearFilters}
             </Link>
           )}
-          <Link
-            href="/admin/people/new"
-            className="ml-auto flex min-h-11 items-center gap-2 rounded-lg bg-mist/50 px-4 font-medium text-ink hover:bg-mist/80"
-          >
-            <FaPlus aria-hidden /> {t.add}
-          </Link>
         </div>
       </form>
 
