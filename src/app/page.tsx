@@ -1,106 +1,49 @@
-import { FaCakeCandles, FaCross } from "react-icons/fa6";
 import Banner from "@/components/Banner";
-import PersonCard, { Avatar, GenderIcon } from "@/components/PersonCard";
+import FullTree from "@/components/FullTree";
 import { getTree, getViewer } from "@/lib/data";
-import { buildHourglass, pickDefaultFocus } from "@/lib/hourglass";
-import { formatDate, getDict } from "@/lib/i18n";
+import { getDict } from "@/lib/i18n";
+import { roleAtLeast } from "@/lib/types";
 
+// The family tree is the main page; the hourglass lives at /focus.
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ p?: string; denied?: string }>;
+  searchParams: Promise<{ denied?: string }>;
 }) {
-  const [{ p, denied }, viewer, { t, lang }] = await Promise.all([
+  const [{ denied }, viewer, { t, lang }] = await Promise.all([
     searchParams,
     getViewer(),
     getDict(),
   ]);
   const tree = await getTree(viewer);
-  const focusId = pickDefaultFocus(tree, p ?? viewer.personId);
-  const rows = focusId ? buildHourglass(tree, focusId) : [];
-  const focus = tree.persons.find((x) => x.id === focusId);
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6">
-      {denied && <p className="rounded-xl bg-red-100 px-4 py-3 text-red-900">{t.forbidden}</p>}
-      <Banner viewer={viewer} />
+    <div className="relative h-[calc(100dvh-4.75rem)] min-h-[480px] w-full">
+      <div className="pointer-events-none absolute inset-x-0 top-16 z-10 mx-auto flex w-[min(92%,48rem)] flex-col gap-2">
+        {denied && (
+          <p className="pointer-events-auto rounded-xl bg-red-100 px-4 py-3 text-red-900 shadow">
+            {t.forbidden}
+          </p>
+        )}
+        <div className="pointer-events-auto [&>p]:shadow [&>p]:backdrop-blur">
+          <Banner viewer={viewer} />
+        </div>
+      </div>
 
-      {!focus ? (
-        <p className="py-16 text-center text-stone-500">{t.emptyTree}</p>
+      {tree.persons.length ? (
+        <FullTree
+          tree={tree}
+          highlightId={viewer.personId}
+          hint={t.treeHint}
+          t={t}
+          lang={lang}
+          canEdit={roleAtLeast(viewer.role, "editor")}
+          canDelete={roleAtLeast(viewer.role, "admin")}
+          today={today}
+        />
       ) : (
-        <>
-          <form method="get" className="flex flex-wrap items-center gap-2">
-            <label htmlFor="p" className="font-medium">
-              {t.pickPerson}
-            </label>
-            <select
-              id="p"
-              name="p"
-              defaultValue={focus.id}
-              className="min-w-48 rounded-xl border border-stone-300 bg-white px-3 py-2"
-            >
-              {tree.persons.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.nickname}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="rounded-xl bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-800"
-            >
-              {t.viewDetail}
-            </button>
-          </form>
-
-          {!focus.masked && (
-            <section className="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
-              <Avatar person={focus} size={80} />
-              <div className="flex flex-col gap-1">
-                <h1 className="flex items-center gap-2 text-2xl font-bold">
-                  <GenderIcon gender={focus.gender} className="text-lg opacity-70" />
-                  {focus.nickname}
-                </h1>
-                {(focus.firstName || focus.lastName) && (
-                  <p className="text-stone-700">
-                    {[focus.firstName, focus.lastName].filter(Boolean).join(" ")}
-                  </p>
-                )}
-                {focus.birthDate && (
-                  <p className="flex items-center gap-2 text-stone-600">
-                    <FaCakeCandles aria-hidden /> {t.born} {formatDate(focus.birthDate, lang)}
-                  </p>
-                )}
-                {focus.deathDate && (
-                  <p className="flex items-center gap-2 text-stone-600">
-                    <FaCross aria-hidden /> {t.died} {formatDate(focus.deathDate, lang)}
-                  </p>
-                )}
-                {focus.notes && <p className="whitespace-pre-line text-stone-600">{focus.notes}</p>}
-              </div>
-            </section>
-          )}
-
-          <div className="flex flex-col items-stretch gap-5">
-            {rows.map((row) => (
-              <section key={row.key} aria-label={t[`gen_${row.key === "self" ? "self" : row.key}` as keyof typeof t]}>
-                <h2 className="mb-2 text-center text-sm font-semibold uppercase tracking-wide text-stone-500">
-                  {t[`gen_${row.key}` as keyof typeof t]}
-                </h2>
-                <div className="flex flex-wrap items-start justify-center gap-3">
-                  {row.people.map(({ person, tag }) => (
-                    <PersonCard
-                      key={person.id}
-                      person={person}
-                      active={person.id === focus.id}
-                      badge={tag && tag !== "self" ? t[tag] : undefined}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        </>
+        <p className="flex h-full items-center justify-center text-ink/75">{t.emptyTree}</p>
       )}
     </div>
   );

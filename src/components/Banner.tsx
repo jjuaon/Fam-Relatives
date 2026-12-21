@@ -9,11 +9,11 @@ export default async function Banner({ viewer }: { viewer: Viewer }) {
     return <p className="rounded-xl bg-red-100 px-4 py-3 text-red-900">{t.notConfigured}</p>;
   }
   if (viewer.role === "pending") {
-    return <p className="rounded-xl bg-amber-100 px-4 py-3 text-amber-900">{t.pendingBanner}</p>;
+    return <p className="rounded-xl bg-mist/40 px-4 py-3 text-ink ring-1 ring-sky/40">{t.pendingBanner}</p>;
   }
   if (!viewer.userId) {
     return (
-      <p className="rounded-xl bg-amber-100 px-4 py-3 text-amber-900">
+      <p className="rounded-xl bg-mist/40 px-4 py-3 text-ink ring-1 ring-sky/40">
         {t.maskedBanner}{" "}
         <Link href="/login" className="font-semibold underline">
           {t.login}

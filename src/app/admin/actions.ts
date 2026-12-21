@@ -10,6 +10,8 @@ import { siteOrigin } from "@/lib/origin";
 import { createClient } from "@/lib/supabase/server";
 import { GENDERS, ROLES } from "@/lib/types";
 
+const uuid = z.string().uuid();
+
 const dateField = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -76,6 +78,25 @@ export async function createPerson(formData: FormData) {
     .single();
   if (error) throw error;
 
+  // Created from the tree panel as "add child / parent / partner of X".
+  const rel = text(formData, "rel");
+  const of = text(formData, "of");
+  if (rel && of) {
+    const other = uuid.parse(of);
+    const link =
+      rel === "child"
+        ? supabase.from("parent_child").insert({ parent_id: other, child_id: data.id })
+        : rel === "parent"
+          ? supabase.from("parent_child").insert({ parent_id: data.id, child_id: other })
+          : rel === "partner"
+            ? supabase.from("partnerships").insert({ person_a: other, person_b: data.id })
+            : null;
+    if (link) {
+      const { error: linkError } = await link;
+      if (linkError) throw linkError;
+    }
+  }
+
   const file = formData.get("pfp");
   const path = await uploadPfp(data.id, file instanceof File ? file : null);
   if (path) {
@@ -125,12 +146,11 @@ export async function deletePerson(id: string) {
     .eq("id", id);
   if (error) throw error;
   revalidatePath("/", "layout");
-  redirect("/admin/people");
+  redirect("/");
 }
 
 // ------------------------------------------------------------------ relationships
 
-const uuid = z.string().uuid();
 
 export async function addParent(childId: string, formData: FormData) {
   await requireRole("editor");

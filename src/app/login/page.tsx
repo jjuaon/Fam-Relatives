@@ -14,9 +14,9 @@ export default async function LoginPage({
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 py-12">
       <h1 className="text-2xl font-bold">{t.loginTitle}</h1>
-      <p className="text-stone-600">{t.loginHint}</p>
+      <p className="text-ink/70">{t.loginHint}</p>
       {sp.invite && (
-        <p className="rounded-xl bg-amber-100 px-4 py-3 text-amber-900">{t.inviteBanner}</p>
+        <p className="rounded-xl bg-mist/40 px-4 py-3 text-ink ring-1 ring-sky/40">{t.inviteBanner}</p>
       )}
       {sp.error && (
         <p className="rounded-xl bg-red-100 px-4 py-3 text-red-800" role="alert">
@@ -27,7 +27,7 @@ export default async function LoginPage({
       <form action={signInWithGoogle}>
         <button
           type="submit"
-          className="flex w-full items-center justify-center gap-3 rounded-2xl bg-white px-5 py-4 text-lg font-semibold shadow ring-1 ring-stone-300 hover:bg-stone-50"
+          className="flex w-full items-center justify-center gap-3 rounded-2xl bg-white px-5 py-4 text-lg font-semibold shadow ring-1 ring-sky/60 hover:bg-white"
         >
           <FaGoogle aria-hidden /> {t.loginGoogle}
         </button>

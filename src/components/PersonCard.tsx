@@ -10,11 +10,12 @@ export function GenderIcon({ gender, className }: { gender: Gender; className?: 
   return <FaCircleQuestion {...props} />;
 }
 
+// Gender is carried by the icon; tones stay inside the palette.
 export const genderTone: Record<Gender, string> = {
-  male: "bg-sky-100 text-sky-800 ring-sky-300",
-  female: "bg-rose-100 text-rose-800 ring-rose-300",
-  other: "bg-violet-100 text-violet-800 ring-violet-300",
-  unknown: "bg-stone-100 text-stone-700 ring-stone-300",
+  male: "bg-mist/60 text-ink ring-ink/40",
+  female: "bg-white text-ink ring-sky",
+  other: "bg-cream text-ink ring-sky/70",
+  unknown: "bg-cream text-ink/70 ring-sky/50",
 };
 
 export function Avatar({ person, size = 56 }: { person: PersonNode; size?: number }) {
@@ -54,17 +55,19 @@ export default function PersonCard({
 }) {
   return (
     <Link
-      href={`/?p=${person.id}`}
+      href={`/focus?p=${person.id}`}
       className={`flex min-w-36 flex-col items-center gap-2 rounded-2xl bg-white px-4 py-3 text-center shadow-sm ring-1 transition hover:-translate-y-0.5 hover:shadow-md ${
-        active ? "ring-2 ring-amber-600" : "ring-stone-200"
+        active ? "ring-2 ring-ink" : "ring-sky/40"
       }`}
     >
       <Avatar person={person} />
-      <span className="flex items-center gap-1 text-lg font-semibold">
-        <GenderIcon gender={person.gender} className="text-sm opacity-70" />
-        {person.nickname}
+      <span className="flex flex-col leading-tight">
+        <span className="text-lg font-semibold text-ink">{person.nickname}</span>
+        {!person.masked && (person.lastName ?? person.firstName) && (
+          <span className="text-sm text-ink/65">{person.lastName ?? person.firstName}</span>
+        )}
       </span>
-      {badge && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{badge}</span>}
+      {badge && <span className="rounded-full bg-mist/50 px-2 py-0.5 text-xs text-ink">{badge}</span>}
     </Link>
   );
 }

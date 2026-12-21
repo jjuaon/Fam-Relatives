@@ -1,18 +1,26 @@
 import { getDict } from "@/lib/i18n";
 import { GENDERS, type PersonNode } from "@/lib/types";
 
-const input = "w-full rounded-lg border border-stone-300 bg-white px-3 py-2";
+const input = "w-full rounded-lg border border-sky/60 bg-white px-3 py-2";
 
 export default async function PersonForm({
   action,
   person,
+  relation,
 }: {
   action: (formData: FormData) => void | Promise<void>;
   person?: PersonNode;
+  relation?: { rel: "child" | "parent" | "partner"; of: string };
 }) {
   const { t } = await getDict();
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2">
+      {relation && (
+        <>
+          <input type="hidden" name="rel" value={relation.rel} />
+          <input type="hidden" name="of" value={relation.of} />
+        </>
+      )}
       <label className="flex flex-col gap-1">
         {t.nickname} *
         <input name="nickname" required maxLength={60} defaultValue={person?.nickname} className={input} />
@@ -58,7 +66,7 @@ export default async function PersonForm({
       <div className="sm:col-span-2">
         <button
           type="submit"
-          className="rounded-xl bg-emerald-700 px-5 py-2 font-semibold text-white hover:bg-emerald-800"
+          className="rounded-xl bg-ink px-5 py-2 font-semibold text-white hover:bg-ink/90"
         >
           {t.save}
         </button>

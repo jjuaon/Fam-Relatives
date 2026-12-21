@@ -11,7 +11,7 @@ import {
   setUserRole,
 } from "@/app/admin/actions";
 
-const field = "rounded-lg border border-stone-300 bg-white px-2 py-2";
+const field = "rounded-lg border border-sky/60 bg-white px-2 py-2";
 
 export default async function UsersPage() {
   await requireRole("admin");
@@ -32,10 +32,10 @@ export default async function UsersPage() {
           {(users ?? []).map((u) => {
             const self = u.user_id === viewer.userId;
             return (
-              <li key={u.user_id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-3 ring-1 ring-stone-200">
+              <li key={u.user_id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-3 ring-1 ring-sky/40">
                 <div className="min-w-48 flex-1">
                   <p className="font-semibold">{u.display_name}</p>
-                  <p className="text-sm text-stone-500">{u.email}</p>
+                  <p className="text-sm text-ink/75">{u.email}</p>
                 </div>
                 <form action={setUserRole.bind(null, u.user_id)} className="flex gap-2">
                   <select name="role" defaultValue={u.role} disabled={self} aria-label={t.role} className={field}>
@@ -45,7 +45,7 @@ export default async function UsersPage() {
                       </option>
                     ))}
                   </select>
-                  <button disabled={self} className="rounded-lg bg-stone-800 px-3 py-2 text-white disabled:opacity-40">
+                  <button disabled={self} className="rounded-lg bg-ink px-3 py-2 text-white disabled:opacity-40">
                     {t.save}
                   </button>
                 </form>
@@ -58,7 +58,7 @@ export default async function UsersPage() {
                       </option>
                     ))}
                   </select>
-                  <button className="rounded-lg bg-stone-800 px-3 py-2 text-white">{t.save}</button>
+                  <button className="rounded-lg bg-ink px-3 py-2 text-white">{t.save}</button>
                 </form>
               </li>
             );
@@ -77,10 +77,10 @@ export default async function UsersPage() {
         <h2 className="text-lg font-bold">{t.allowedEmails}</h2>
         <ul className="flex flex-wrap gap-2">
           {(allowed ?? []).map((a) => (
-            <li key={a.email} className="flex items-center gap-2 rounded-full bg-white py-1 pl-3 pr-1 ring-1 ring-stone-300">
+            <li key={a.email} className="flex items-center gap-2 rounded-full bg-white py-1 pl-3 pr-1 ring-1 ring-sky/60">
               {a.email} · {a.role}
               <form action={removeAllowedEmail.bind(null, a.email)}>
-                <button className="rounded-full p-2 text-stone-500 hover:bg-red-100 hover:text-red-700" aria-label={t.remove}>
+                <button className="rounded-full p-2 text-ink/75 hover:bg-red-100 hover:text-red-700" aria-label={t.remove}>
                   <FaXmark aria-hidden />
                 </button>
               </form>
@@ -93,7 +93,7 @@ export default async function UsersPage() {
             <option value="member">member</option>
             <option value="editor">editor</option>
           </select>
-          <button className="rounded-lg bg-stone-800 px-3 py-2 font-medium text-white">{t.add}</button>
+          <button className="rounded-lg bg-ink px-3 py-2 font-medium text-white">{t.add}</button>
         </form>
       </section>
     </div>

@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    return [{ source: "/tree", destination: "/", permanent: true }];
+  },
   async headers() {
     return [
       {

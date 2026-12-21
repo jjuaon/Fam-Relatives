@@ -6,10 +6,10 @@ import { roleAtLeast } from "@/lib/types";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireRole("editor");
   const { t } = await getDict();
-  const tab = "rounded-lg px-3 py-2 font-medium hover:bg-amber-100";
+  const tab = "rounded-lg px-3 py-2 font-medium hover:bg-mist/40";
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6">
-      <nav className="flex gap-2 border-b border-stone-200 pb-2">
+      <nav className="flex gap-2 border-b border-sky/30 pb-2">
         <Link href="/admin/people" className={tab}>
           {t.people}
         </Link>

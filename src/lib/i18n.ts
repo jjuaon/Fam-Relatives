@@ -1,11 +1,14 @@
 import { cookies } from "next/headers";
 
-export type Lang = "th" | "en";
+import type { Lang } from "@/lib/format";
+
+export { formatDate, type Lang } from "@/lib/format";
 
 const th = {
   appName: "ต้นไม้ครอบครัว",
   navFocus: "มุมมองรอบตัว",
-  navTree: "ต้นไม้ทั้งหมด",
+  navTree: "ต้นไม้ครอบครัว",
+  treeHint: "แตะที่คนใดคนหนึ่งเพื่อดูญาติรอบตัว · ลากเพื่อเลื่อน · บีบนิ้วเพื่อซูม",
   navAdmin: "จัดการ",
   login: "เข้าสู่ระบบ",
   logout: "ออกจากระบบ",
@@ -18,7 +21,32 @@ const th = {
   maskedBanner: "คุณกำลังดูแบบปิดบังข้อมูล เข้าสู่ระบบเพื่อดูชื่อจริง รูป และวันเกิด",
   notConfigured: "ยังไม่ได้ตั้งค่า Supabase กรุณาดูไฟล์ SETUP.md",
   emptyTree: "ยังไม่มีข้อมูลในต้นไม้",
-  pickPerson: "เลือกบุคคลเพื่อดูความสัมพันธ์",
+  pickPerson: "พิมพ์ชื่อเล่นเพื่อค้นหา…",
+  searchPlaceholder: "พิมพ์ชื่อเล่นเพื่อค้นหา…",
+  noResults: "ไม่พบบุคคลที่ค้นหา",
+  close: "ปิด",
+  scopeNote: "ไฮไลต์ญาติ ±2 รุ่น คนอื่นจางลง แตะพื้นที่ว่างเพื่อดูทั้งหมด",
+  stats: "สถิติ",
+  statParents: "พ่อแม่",
+  statSiblings: "พี่น้อง",
+  statPartners: "คู่สมรส",
+  statChildren: "ลูก",
+  statGrandchildren: "หลาน",
+  statAncestors: "บรรพบุรุษทั้งหมด",
+  statDescendants: "ลูกหลานทั้งหมด",
+  statSpan: "จำนวนรุ่นในสายนี้",
+  statAge: "อายุ",
+  yearsUnit: "ปี",
+  openFocus: "ดูมุมมองรอบตัว",
+  editPerson: "แก้ไข",
+  addChild: "เพิ่มลูก",
+  addParent: "เพิ่มพ่อ/แม่",
+  addPartner: "เพิ่มคู่สมรส",
+  addChildOf: "เพิ่มลูกของ",
+  addParentOf: "เพิ่มพ่อ/แม่ของ",
+  addPartnerOf: "เพิ่มคู่สมรสของ",
+  confirmDelete: "ลบบุคคลนี้ใช่หรือไม่? (กู้คืนได้โดยผู้ดูแลระบบ)",
+  loginForMore: "เข้าสู่ระบบเพื่อดูรายละเอียดเพิ่มเติม",
   gen_up3: "บรรพบุรุษ (ทวดขึ้นไป)",
   gen_up2: "ปู่ ย่า ตา ยาย",
   gen_up1: "พ่อ แม่",
@@ -72,7 +100,8 @@ export type Dict = { [K in keyof typeof th]: string };
 const en: Dict = {
   appName: "Family Tree",
   navFocus: "Focus view",
-  navTree: "Full tree",
+  navTree: "Family tree",
+  treeHint: "Tap a person to see their relatives · drag to move · pinch to zoom",
   navAdmin: "Manage",
   login: "Log in",
   logout: "Log out",
@@ -85,7 +114,32 @@ const en: Dict = {
   maskedBanner: "You are viewing masked data. Log in to see names, photos and birthdays.",
   notConfigured: "Supabase is not configured yet. See SETUP.md.",
   emptyTree: "The tree is empty.",
-  pickPerson: "Pick a person to see their relatives",
+  pickPerson: "Type a nickname to search…",
+  searchPlaceholder: "Type a nickname to search…",
+  noResults: "No matching person",
+  close: "Close",
+  scopeNote: "Highlighting relatives ±2 generations. Others fade. Tap empty space to show all.",
+  stats: "Stats",
+  statParents: "Parents",
+  statSiblings: "Siblings",
+  statPartners: "Partners",
+  statChildren: "Children",
+  statGrandchildren: "Grandchildren",
+  statAncestors: "All ancestors",
+  statDescendants: "All descendants",
+  statSpan: "Generations in this line",
+  statAge: "Age",
+  yearsUnit: "yrs",
+  openFocus: "Open focus view",
+  editPerson: "Edit",
+  addChild: "Add child",
+  addParent: "Add parent",
+  addPartner: "Add partner",
+  addChildOf: "Add a child of",
+  addParentOf: "Add a parent of",
+  addPartnerOf: "Add a partner of",
+  confirmDelete: "Delete this person? (An admin can restore it.)",
+  loginForMore: "Log in to see more details",
   gen_up3: "Ancestors (great-grandparents and up)",
   gen_up2: "Grandparents",
   gen_up1: "Parents",
@@ -144,17 +198,4 @@ export async function getLang(): Promise<Lang> {
 export async function getDict(): Promise<{ lang: Lang; t: Dict }> {
   const lang = await getLang();
   return { lang, t: dicts[lang] };
-}
-
-/** Date-only strings (YYYY-MM-DD). Thai UI shows the Buddhist Era (พ.ศ.). */
-export function formatDate(value: string | null | undefined, lang: Lang): string {
-  if (!value) return "";
-  const d = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return value;
-  return new Intl.DateTimeFormat(lang === "th" ? "th-TH-u-ca-buddhist" : "en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(d);
 }

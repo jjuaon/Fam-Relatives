@@ -17,7 +17,7 @@ import { createClient } from "@/lib/supabase/server";
 
 function PersonSelect({ name, people, label }: { name: string; people: PersonNode[]; label: string }) {
   return (
-    <select name={name} required aria-label={label} className="rounded-lg border border-stone-300 bg-white px-2 py-2">
+    <select name={name} required aria-label={label} className="rounded-lg border border-sky/60 bg-white px-2 py-2">
       <option value="">—</option>
       {people.map((p) => (
         <option key={p.id} value={p.id}>
@@ -46,9 +46,9 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
     .select("id, person_a, person_b")
     .or(`person_a.eq.${id},person_b.eq.${id}`);
 
-  const chip = "flex items-center gap-2 rounded-full bg-white py-1 pl-3 pr-1 ring-1 ring-stone-300";
-  const xBtn = "rounded-full p-2 text-stone-500 hover:bg-red-100 hover:text-red-700";
-  const addBtn = "rounded-lg bg-stone-800 px-3 py-2 font-medium text-white hover:bg-stone-700";
+  const chip = "flex items-center gap-2 rounded-full bg-white py-1 pl-3 pr-1 ring-1 ring-sky/60";
+  const xBtn = "rounded-full p-2 text-ink/75 hover:bg-red-100 hover:text-red-700";
+  const addBtn = "rounded-lg bg-ink px-3 py-2 font-medium text-white hover:bg-ink/90";
 
   return (
     <div className="flex flex-col gap-8">

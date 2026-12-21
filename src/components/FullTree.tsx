@@ -1,52 +1,68 @@
 "use client";
 
-import { useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dagre from "@dagrejs/dagre";
 import {
   Background,
+  BackgroundVariant,
   Controls,
   Handle,
   MiniMap,
+  Panel,
   Position,
   ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
   type Edge,
   type Node,
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { Avatar } from "@/components/PersonCard";
+import PersonPanel from "@/components/PersonPanel";
+import PersonSearch from "@/components/PersonSearch";
+import type { Lang } from "@/lib/format";
+import type { Dict } from "@/lib/i18n";
+import { computeStats, scopeFor } from "@/lib/stats";
 import type { PersonNode, TreeData } from "@/lib/types";
-import { Avatar, GenderIcon, genderTone } from "@/components/PersonCard";
 
-const NODE_W = 170;
-const NODE_H = 76;
-const UNION = 10;
+const NODE_W = 208;
+const NODE_H = 68;
+const UNION = 12;
 
-type PersonData = { person: PersonNode };
+// Palette
+const INK = "#355872";
+const SKY = "#7AAACE";
+
+type PersonData = { person: PersonNode; selected: boolean; mine: boolean };
+type UnionData = { a: string; b: string; kids: string[] };
 
 function PersonFlowNode({ data }: NodeProps<Node<PersonData>>) {
-  const { person } = data;
+  const { person, selected, mine } = data;
+  const surname = person.masked ? null : (person.lastName ?? person.firstName);
   return (
     <div
-      className={`flex cursor-pointer items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-sm ring-1 ${genderTone[person.gender].split(" ").pop()}`}
+      className={`flex cursor-pointer items-center gap-3 rounded-2xl border bg-gradient-to-br from-white to-cream px-3 shadow-[0_10px_24px_-12px_rgba(53,88,114,0.55)] transition duration-150 hover:-translate-y-0.5 hover:shadow-[0_14px_28px_-12px_rgba(53,88,114,0.7)] ${
+        selected ? "border-ink ring-4 ring-mist" : mine ? "border-ink/70 ring-2 ring-mist/70" : "border-sky/60"
+      }`}
       style={{ width: NODE_W, height: NODE_H }}
     >
-      <Handle type="target" position={Position.Top} className="!opacity-0" />
-      <Avatar person={person} size={44} />
-      <span className="flex min-w-0 items-center gap-1 text-base font-semibold">
-        <GenderIcon gender={person.gender} className="shrink-0 text-xs opacity-70" />
-        <span className="truncate">{person.nickname}</span>
+      <Handle type="target" position={Position.Left} className="!opacity-0" />
+      <Avatar person={person} size={42} />
+      <span className="flex min-w-0 flex-col leading-tight">
+        <span className="truncate text-base font-semibold text-ink">{person.nickname}</span>
+        {surname && <span className="truncate text-xs text-ink/65">{surname}</span>}
       </span>
-      <Handle type="source" position={Position.Bottom} className="!opacity-0" />
+      <Handle type="source" position={Position.Right} className="!opacity-0" />
     </div>
   );
 }
 
 function UnionFlowNode() {
   return (
-    <div className="h-full w-full rounded-full bg-amber-600">
-      <Handle type="target" position={Position.Top} className="!opacity-0" />
-      <Handle type="source" position={Position.Bottom} className="!opacity-0" />
+    <div className="h-full w-full rounded-full border-2 border-cream bg-sky shadow">
+      <Handle type="target" position={Position.Left} className="!opacity-0" />
+      <Handle type="source" position={Position.Right} className="!opacity-0" />
     </div>
   );
 }
@@ -54,12 +70,12 @@ function UnionFlowNode() {
 const nodeTypes = { person: PersonFlowNode, union: UnionFlowNode };
 
 /**
- * Each couple becomes a tiny "union" node: both partners point to it and their
- * children hang below it. That keeps partners side by side in the dagre layout.
+ * Left-to-right layout. Each couple becomes a tiny "union" node: both partners
+ * point to it and their children hang after it, so partners stay together.
  */
-function layout(tree: TreeData): { nodes: Node[]; edges: Edge[] } {
+function layout(tree: TreeData) {
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: "TB", nodesep: 36, ranksep: 70 });
+  g.setGraph({ rankdir: "LR", nodesep: 24, ranksep: 96 });
   g.setDefaultEdgeLabel(() => ({}));
 
   const parentsOf = new Map<string, Set<string>>();
@@ -69,12 +85,12 @@ function layout(tree: TreeData): { nodes: Node[]; edges: Edge[] } {
   }
 
   const unionKey = (a: string, b: string) => [a, b].sort().join("|");
-  const unions = new Map<string, [string, string]>();
-  for (const s of tree.partnerships) unions.set(unionKey(s.a, s.b), [s.a, s.b]);
+  const unions = new Map<string, UnionData>();
+  for (const s of tree.partnerships) unions.set(unionKey(s.a, s.b), { a: s.a, b: s.b, kids: [] });
 
   const edges: Edge[] = [];
   const edgeIds = new Set<string>();
-  const addEdge = (source: string, target: string, dashed = false) => {
+  const addEdge = (source: string, target: string) => {
     const id = `${source}->${target}`;
     if (edgeIds.has(id)) return;
     edgeIds.add(id);
@@ -84,15 +100,16 @@ function layout(tree: TreeData): { nodes: Node[]; edges: Edge[] } {
       source,
       target,
       type: "smoothstep",
-      style: { stroke: "#a8a29e", strokeWidth: 1.5, strokeDasharray: dashed ? "4 3" : undefined },
-    });
+      pathOptions: { borderRadius: 18 },
+      style: { stroke: SKY, strokeWidth: 2 },
+    } as Edge);
   };
 
   for (const p of tree.persons) g.setNode(p.id, { width: NODE_W, height: NODE_H });
-  for (const [key, [a, b]] of unions) {
+  for (const [key, u] of unions) {
     g.setNode(`u:${key}`, { width: UNION, height: UNION });
-    addEdge(a, `u:${key}`);
-    addEdge(b, `u:${key}`);
+    addEdge(u.a, `u:${key}`);
+    addEdge(u.b, `u:${key}`);
   }
 
   for (const [child, parents] of parentsOf) {
@@ -102,8 +119,10 @@ function layout(tree: TreeData): { nodes: Node[]; edges: Edge[] } {
     for (let i = 0; i < list.length && !used; i++) {
       for (let j = i + 1; j < list.length && !used; j++) {
         const key = unionKey(list[i], list[j]);
-        if (unions.has(key)) {
+        const u = unions.get(key);
+        if (u) {
           addEdge(`u:${key}`, child);
+          u.kids.push(child);
           used = true;
         }
       }
@@ -113,53 +132,186 @@ function layout(tree: TreeData): { nodes: Node[]; edges: Edge[] } {
 
   dagre.layout(g);
 
-  const nodes: Node[] = tree.persons.map((p) => {
+  const personPos = new Map<string, { x: number; y: number }>();
+  for (const p of tree.persons) {
     const pos = g.node(p.id);
-    return {
-      id: p.id,
-      type: "person",
-      position: { x: pos.x - NODE_W / 2, y: pos.y - NODE_H / 2 },
-      data: { person: p },
-    };
-  });
-  for (const key of unions.keys()) {
+    personPos.set(p.id, { x: pos.x - NODE_W / 2, y: pos.y - NODE_H / 2 });
+  }
+  const unionNodes: Node<UnionData>[] = [];
+  for (const [key, u] of unions) {
     const pos = g.node(`u:${key}`);
-    nodes.push({
+    unionNodes.push({
       id: `u:${key}`,
       type: "union",
       position: { x: pos.x - UNION / 2, y: pos.y - UNION / 2 },
-      data: {},
+      data: u,
       style: { width: UNION, height: UNION },
       selectable: false,
       draggable: false,
     });
   }
-  return { nodes, edges };
+  return { personPos, unionNodes, edges };
 }
 
-export default function FullTree({ tree }: { tree: TreeData }) {
-  const router = useRouter();
-  const { nodes, edges } = useMemo(() => layout(tree), [tree]);
+interface Props {
+  tree: TreeData;
+  highlightId: string | null;
+  hint: string;
+  t: Dict;
+  lang: Lang;
+  canEdit: boolean;
+  canDelete: boolean;
+  today: string;
+}
+
+function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: Props) {
+  const { fitView } = useReactFlow();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const firstRun = useRef(true);
+
+  const base = useMemo(() => layout(tree), [tree]);
+  const scope = useMemo(() => (selectedId ? scopeFor(tree, selectedId, 2) : null), [tree, selectedId]);
+
+  // Which union (couple) dots light up: both partners in scope, or one partner plus a shared child.
+  const unionScope = useMemo(() => {
+    const ids = new Set<string>();
+    if (!scope) return ids;
+    for (const u of base.unionNodes) {
+      const { a, b, kids } = u.data;
+      const both = scope.has(a) && scope.has(b);
+      const viaChild = (scope.has(a) || scope.has(b)) && kids.some((k) => scope.has(k));
+      if (both || viaChild) ids.add(u.id);
+    }
+    return ids;
+  }, [base, scope]);
+
+  const nodes = useMemo(() => {
+    const persons: Node[] = tree.persons.map((p) => ({
+      id: p.id,
+      type: "person",
+      position: base.personPos.get(p.id)!,
+      data: { person: p, selected: p.id === selectedId, mine: p.id === highlightId },
+      style: { opacity: !scope || scope.has(p.id) ? 1 : 0.2, transition: "opacity .25s" },
+    }));
+    const unions: Node[] = base.unionNodes.map((u) => ({
+      ...u,
+      style: { ...u.style, opacity: !scope || unionScope.has(u.id) ? 1 : 0.2, transition: "opacity .25s" },
+    }));
+    return [...persons, ...unions];
+  }, [tree, base, scope, unionScope, selectedId, highlightId]);
+
+  const edges = useMemo(() => {
+    const lit = (id: string) => (scope ? scope.has(id) || unionScope.has(id) : true);
+    return base.edges.map((e) => ({
+      ...e,
+      style: {
+        ...e.style,
+        opacity: lit(e.source) && lit(e.target) ? 1 : 0.12,
+        transition: "opacity .25s",
+      },
+    }));
+  }, [base, scope, unionScope]);
+
+  // Zoom to the highlighted relatives (or back to everyone). Wait a beat so the
+  // canvas has been resized for the side panel first.
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (scope) {
+        fitView({ nodes: [...scope].map((id) => ({ id })), duration: 600, padding: 0.3, maxZoom: 1.2 });
+      } else {
+        fitView({ duration: 600, padding: 0.25, maxZoom: 1.1 });
+      }
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [selectedId, scope, fitView]);
+
+  const selected = selectedId ? tree.persons.find((p) => p.id === selectedId) : undefined;
+  const stats = selected ? computeStats(tree, selected.id, today) : null;
+  const searchable = useMemo(
+    () =>
+      tree.persons.map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        firstName: p.firstName,
+        lastName: p.lastName,
+      })),
+    [tree],
+  );
 
   return (
-    <div className="h-[calc(100vh-9rem)] min-h-[420px] w-full rounded-2xl bg-white ring-1 ring-stone-200">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        nodesConnectable={false}
-        nodesDraggable={false}
-        fitView
-        minZoom={0.1}
-        onNodeClick={(_, node) => {
-          if (node.type === "person") router.push(`/?p=${node.id}`);
-        }}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background />
-        <Controls showInteractive={false} />
-        <MiniMap pannable zoomable />
-      </ReactFlow>
+    <div className="relative h-full w-full">
+      <div className={`h-full w-full ${selected ? "max-md:pb-[50%] md:pr-[23rem]" : ""}`}>
+        <ReactFlow
+          className="!bg-transparent"
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          nodesConnectable={false}
+          nodesDraggable={false}
+          elementsSelectable={false}
+          fitView
+          fitViewOptions={{ padding: 0.25, maxZoom: 1.1 }}
+          minZoom={0.1}
+          maxZoom={1.6}
+          onNodeClick={(_, node) => {
+            if (node.type === "person") setSelectedId(node.id);
+          }}
+          onPaneClick={() => setSelectedId(null)}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background variant={BackgroundVariant.Dots} gap={26} size={1.6} color={SKY} style={{ opacity: 0.35 }} />
+          <Controls showInteractive={false} position="bottom-left" />
+          <MiniMap
+            pannable
+            zoomable
+            position="bottom-left"
+            className="!hidden sm:!block"
+            style={{ backgroundColor: "rgba(247, 248, 240, 0.8)", marginLeft: 64 }}
+            nodeColor={(n) => (n.type === "union" ? INK : SKY)}
+            nodeStrokeWidth={0}
+            maskColor="rgba(156, 213, 255, 0.28)"
+          />
+          <Panel position="top-left" className="!m-3 w-[min(20rem,calc(100vw-2rem))]">
+            <PersonSearch
+              people={searchable}
+              placeholder={t.searchPlaceholder}
+              noResults={t.noResults}
+              onPick={setSelectedId}
+            />
+          </Panel>
+          {!selected && (
+            <Panel position="bottom-center" className="!mb-3 hidden sm:block">
+              <p className="rounded-full bg-cream/80 px-4 py-1.5 text-sm text-ink shadow ring-1 ring-sky/40 backdrop-blur">
+                {hint}
+              </p>
+            </Panel>
+          )}
+        </ReactFlow>
+      </div>
+
+      {selected && stats && (
+        <PersonPanel
+          person={selected}
+          stats={stats}
+          t={t}
+          lang={lang}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
     </div>
+  );
+}
+
+export default function FullTree(props: Props) {
+  return (
+    <ReactFlowProvider>
+      <Inner {...props} />
+    </ReactFlowProvider>
   );
 }

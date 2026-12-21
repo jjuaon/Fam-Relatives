@@ -17,7 +17,7 @@ export interface HourglassRow {
 const UP_KEYS: RowKey[] = ["up1", "up2", "up3"];
 const DOWN_KEYS: RowKey[] = ["down1", "down2", "down3"];
 
-function index(tree: TreeData) {
+export function buildIndex(tree: TreeData) {
   const byId = new Map(tree.persons.map((p) => [p.id, p]));
   const parentsOf = new Map<string, string[]>();
   const childrenOf = new Map<string, string[]>();
@@ -45,7 +45,7 @@ function index(tree: TreeData) {
  * descendants below (up to 3 generations). Empty rows are dropped.
  */
 export function buildHourglass(tree: TreeData, focusId: string): HourglassRow[] {
-  const { byId, parentsOf, childrenOf, partnersOf } = index(tree);
+  const { byId, parentsOf, childrenOf, partnersOf } = buildIndex(tree);
   const focus = byId.get(focusId);
   if (!focus) return [];
 
