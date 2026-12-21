@@ -5,7 +5,7 @@ import { getTree, getViewer } from "@/lib/data";
 import { getDict } from "@/lib/i18n";
 import { createPerson } from "@/app/admin/actions";
 
-const RELS = ["child", "parent", "partner"] as const;
+const RELS = ["child", "parent", "sibling", "partner"] as const;
 
 export default async function PeoplePage({
   searchParams,
@@ -18,7 +18,14 @@ export default async function PeoplePage({
   const rel = RELS.find((r) => r === sp.rel);
   const anchor = rel ? tree.persons.find((p) => p.id === sp.of) : undefined;
   const relation = rel && anchor ? { rel, of: anchor.id } : undefined;
-  const relTitle = rel === "child" ? t.addChildOf : rel === "parent" ? t.addParentOf : t.addPartnerOf;
+  const relTitle =
+    rel === "child"
+      ? t.addChildOf
+      : rel === "parent"
+        ? t.addParentOf
+        : rel === "sibling"
+          ? t.addSiblingOf
+          : t.addPartnerOf;
 
   return (
     <div className="flex flex-col gap-8">

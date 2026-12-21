@@ -5,6 +5,9 @@ import type { PersonNode, TreeData } from "@/lib/types";
 export interface PersonStats {
   /** Nicknames of partners (empty for masked viewers). */
   partnerNames: string[];
+  /** For the "add child" form (other parent) and to know if a sibling can be added. */
+  partners: { id: string; nickname: string }[];
+  parents: number;
   siblings: number;
   children: number;
   descendants: number;
@@ -117,6 +120,10 @@ export function computeStats(tree: TreeData, id: string): PersonStats | null {
 
   return {
     partnerNames: person.masked ? [] : (partnersOf.get(id) ?? []).map((x) => byId.get(x)?.nickname ?? "").filter(Boolean),
+    partners: person.masked
+      ? []
+      : (partnersOf.get(id) ?? []).map((x) => ({ id: x, nickname: byId.get(x)?.nickname ?? "" })).filter((x) => x.nickname),
+    parents: (parentsOf.get(id) ?? []).length,
     siblings: siblings.size,
     children: (childrenOf.get(id) ?? []).length,
     descendants: walk(id, (x) => childrenOf.get(x) ?? []).found.size,

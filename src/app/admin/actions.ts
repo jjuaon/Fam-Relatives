@@ -67,10 +67,74 @@ async function uploadPfp(personId: string, file: File | null): Promise<string | 
 
 // ------------------------------------------------------------------ people
 
+const REL = z.enum(["child", "parent", "sibling", "partner"]);
+type Rel = z.infer<typeof REL>;
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+const ignoreDuplicate = (error: { code?: string } | null) => {
+  if (error && error.code !== "23505") throw error;
+};
+
+/** Checked BEFORE the new person is inserted, so a failure never leaves an orphan behind. */
+async function assertCanLink(supabase: Supabase, rel: Rel, anchorId: string) {
+  if (rel !== "sibling") return;
+  const { data } = await supabase.from("parent_child").select("parent_id").eq("child_id", anchorId);
+  if (!data?.length) throw new Error("Add a parent first: siblings are linked through shared parents.");
+}
+
+/**
+ * Connects a freshly created person to `anchorId`:
+ *  child   -> anchor (and optionally the other parent) become the new person's parents
+ *  parent  -> new person becomes a parent of anchor; two parents are also made partners
+ *  sibling -> new person gets the same parents as the anchor
+ *  partner -> a partnership with the anchor
+ */
+async function linkRelative(
+  supabase: Supabase,
+  rel: Rel,
+  anchorId: string,
+  newId: string,
+  otherParentId?: string | null,
+) {
+  if (rel === "child") {
+    ignoreDuplicate((await supabase.from("parent_child").insert({ parent_id: anchorId, child_id: newId })).error);
+    if (otherParentId && otherParentId !== anchorId) {
+      ignoreDuplicate(
+        (await supabase.from("parent_child").insert({ parent_id: otherParentId, child_id: newId })).error,
+      );
+    }
+  } else if (rel === "parent") {
+    ignoreDuplicate((await supabase.from("parent_child").insert({ parent_id: newId, child_id: anchorId })).error);
+    const { data } = await supabase.from("parent_child").select("parent_id").eq("child_id", anchorId);
+    const parents = (data ?? []).map((r) => r.parent_id as string);
+    if (parents.length === 2) {
+      ignoreDuplicate(
+        (await supabase.from("partnerships").insert({ person_a: parents[0], person_b: parents[1] })).error,
+      );
+    }
+  } else if (rel === "sibling") {
+    const { data } = await supabase.from("parent_child").select("parent_id").eq("child_id", anchorId);
+    const rows = (data ?? []).map((r) => ({ parent_id: r.parent_id as string, child_id: newId }));
+    if (rows.length) {
+      const { error } = await supabase.from("parent_child").insert(rows);
+      if (error) throw error;
+    }
+  } else {
+    ignoreDuplicate((await supabase.from("partnerships").insert({ person_a: anchorId, person_b: newId })).error);
+  }
+}
+
 export async function createPerson(formData: FormData) {
   const viewer = await requireRole("editor");
   const values = parsePerson(formData);
   const supabase = await createClient();
+
+  // Created from the tree panel as "add child / parent / sibling / partner of X".
+  const rel = REL.safeParse(text(formData, "rel"));
+  const of = text(formData, "of");
+  const anchor = rel.success && of ? uuid.parse(of) : null;
+  if (rel.success && anchor) await assertCanLink(supabase, rel.data, anchor);
+
   const { data, error } = await supabase
     .from("persons")
     .insert({ ...values, nickname_masked: maskNickname(values.nickname), created_by: viewer.userId })
@@ -78,24 +142,7 @@ export async function createPerson(formData: FormData) {
     .single();
   if (error) throw error;
 
-  // Created from the tree panel as "add child / parent / partner of X".
-  const rel = text(formData, "rel");
-  const of = text(formData, "of");
-  if (rel && of) {
-    const other = uuid.parse(of);
-    const link =
-      rel === "child"
-        ? supabase.from("parent_child").insert({ parent_id: other, child_id: data.id })
-        : rel === "parent"
-          ? supabase.from("parent_child").insert({ parent_id: data.id, child_id: other })
-          : rel === "partner"
-            ? supabase.from("partnerships").insert({ person_a: other, person_b: data.id })
-            : null;
-    if (link) {
-      const { error: linkError } = await link;
-      if (linkError) throw linkError;
-    }
-  }
+  if (rel.success && anchor) await linkRelative(supabase, rel.data, anchor, data.id);
 
   const file = formData.get("pfp");
   const path = await uploadPfp(data.id, file instanceof File ? file : null);
@@ -106,6 +153,41 @@ export async function createPerson(formData: FormData) {
 
   revalidatePath("/", "layout");
   redirect(`/admin/people/${data.id}`);
+}
+
+export type AddResult = { ok?: boolean; id?: string; error?: string } | null;
+
+/** Inline "add relative" from the tree panel. Editors and above (enforced again by RLS). */
+export async function addRelative(
+  rel: Rel,
+  anchorId: string,
+  _prev: AddResult,
+  formData: FormData,
+): Promise<AddResult> {
+  const viewer = await requireRole("editor");
+  try {
+    const relation = REL.parse(rel);
+    const anchor = uuid.parse(anchorId);
+    const values = parsePerson(formData);
+    const otherRaw = text(formData, "other_parent");
+    const other = otherRaw ? uuid.parse(otherRaw) : null;
+
+    const supabase = await createClient();
+    await assertCanLink(supabase, relation, anchor);
+    const { data, error } = await supabase
+      .from("persons")
+      .insert({ ...values, nickname_masked: maskNickname(values.nickname), created_by: viewer.userId })
+      .select("id")
+      .single();
+    if (error) throw error;
+    await linkRelative(supabase, relation, anchor, data.id, other);
+
+    revalidatePath("/", "layout");
+    return { ok: true, id: data.id };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : ((e as { message?: string })?.message ?? "Something went wrong");
+    return { error: message };
+  }
 }
 
 export async function updatePerson(id: string, formData: FormData) {

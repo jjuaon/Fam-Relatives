@@ -10,7 +10,7 @@ export default async function PersonForm({
 }: {
   action: (formData: FormData) => void | Promise<void>;
   person?: PersonNode;
-  relation?: { rel: "child" | "parent" | "partner"; of: string };
+  relation?: { rel: "child" | "parent" | "sibling" | "partner"; of: string };
 }) {
   const { t } = await getDict();
   return (
