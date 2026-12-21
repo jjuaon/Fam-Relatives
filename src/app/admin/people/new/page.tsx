@@ -1,6 +1,6 @@
 import Link from "next/link";
 import PersonForm from "@/components/PersonForm";
-import { getTree, getViewer } from "@/lib/data";
+import { getTree, requireRole } from "@/lib/data";
 import { getDict } from "@/lib/i18n";
 import { createPerson } from "@/app/admin/actions";
 
@@ -12,7 +12,7 @@ export default async function NewPersonPage({
   searchParams: Promise<{ rel?: string; of?: string }>;
 }) {
   const sp = await searchParams;
-  const [viewer, { t }] = await Promise.all([getViewer(), getDict()]);
+  const [viewer, { t }] = await Promise.all([requireRole("editor"), getDict()]);
   const tree = await getTree(viewer);
   const rel = RELS.find((r) => r === sp.rel);
   const anchor = rel ? tree.persons.find((p) => p.id === sp.of) : undefined;

@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Thai } from "next/font/google";
 import "./globals.css";
+import { Suspense } from "react";
 import Header from "@/components/Header";
+import { HeaderSkeleton } from "@/components/Skeleton";
 import { getLang } from "@/lib/i18n";
 
 const thai = Noto_Sans_Thai({
@@ -27,7 +29,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang={lang} className={`${thai.variable} h-full antialiased`}>
       <body className="flex min-h-dvh flex-col">
-        <Header />
+        <Suspense fallback={<HeaderSkeleton />}>
+          <Header />
+        </Suspense>
         <main className="flex flex-1 flex-col">{children}</main>
       </body>
     </html>

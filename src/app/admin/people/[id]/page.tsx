@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FaXmark } from "react-icons/fa6";
 import PersonForm from "@/components/PersonForm";
-import { getTree, getViewer } from "@/lib/data";
+import { getTree, requireRole } from "@/lib/data";
 import { getDict } from "@/lib/i18n";
 import { roleAtLeast, type PersonNode } from "@/lib/types";
 import {
@@ -30,7 +30,7 @@ function PersonSelect({ name, people, label }: { name: string; people: PersonNod
 }
 
 export default async function EditPersonPage({ params }: { params: Promise<{ id: string }> }) {
-  const [{ id }, viewer, { t }] = await Promise.all([params, getViewer(), getDict()]);
+  const [{ id }, viewer, { t }] = await Promise.all([params, requireRole("editor"), getDict()]);
   const tree = await getTree(viewer);
   const person = tree.persons.find((p) => p.id === id);
   if (!person) notFound();

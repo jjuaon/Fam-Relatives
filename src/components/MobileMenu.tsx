@@ -23,12 +23,17 @@ export default function MobileMenu({
   const panelId = useId();
   const openBtn = useRef<HTMLButtonElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
+  // Focus goes back to the hamburger only when the drawer is dismissed in place (X or Esc), not after following a link.
+  const returnFocus = useRef(false);
 
   // Esc closes, the page behind stops scrolling, and focus moves into / back out of the drawer.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        returnFocus.current = true;
+        setOpen(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     const previousOverflow = document.body.style.overflow;
@@ -38,7 +43,8 @@ export default function MobileMenu({
     return () => {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousOverflow;
-      opener?.focus();
+      if (returnFocus.current) opener?.focus();
+      returnFocus.current = false;
     };
   }, [open]);
 
@@ -65,7 +71,10 @@ export default function MobileMenu({
         onClick={(e) => {
           // Links and buttons close the drawer, except ones marked data-keep-open (e.g. change language).
           const el = (e.target as HTMLElement).closest("a, button");
-          if (el && !el.hasAttribute("data-keep-open")) setOpen(false);
+          if (el && !el.hasAttribute("data-keep-open")) {
+            returnFocus.current = el === closeBtn.current;
+            setOpen(false);
+          }
         }}
         className={`fixed inset-0 z-50 flex h-dvh flex-col bg-cream transition-[transform,visibility] duration-300 ease-out motion-reduce:transition-none ${
           open ? "visible translate-y-0" : "invisible -translate-y-full"

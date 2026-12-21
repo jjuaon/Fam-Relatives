@@ -333,23 +333,14 @@ export async function setUserPerson(userId: string, formData: FormData) {
   revalidatePath("/admin");
 }
 
-export async function addAllowedEmail(formData: FormData) {
-  const viewer = await requireRole("admin");
-  const email = z.string().email().parse(formData.get("email")).toLowerCase();
-  const role = z.enum(["member", "editor"]).parse(formData.get("role"));
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("allowed_emails")
-    .upsert({ email, role, created_by: viewer.userId });
-  if (error) throw error;
-  revalidatePath("/admin");
-}
-
-export async function removeAllowedEmail(email: string) {
+export async function removeUser(userId: string) {
   await requireRole("admin");
   const supabase = await createClient();
-  const { error } = await supabase.from("allowed_emails").delete().eq("email", email);
-  if (error) throw error;
+  const { error } = await supabase.rpc("remove_user", { p_user: userId });
+  if (error) {
+    // PGRST202 = the function does not exist yet: migration 0003 has not been run.
+    throw new Error(error.code === "PGRST202" ? "Run supabase/migrations/0003_remove_user.sql in Supabase first" : error.message);
+  }
   revalidatePath("/admin");
 }
 

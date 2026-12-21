@@ -1,12 +1,13 @@
-import { FaXmark } from "react-icons/fa6";
+import { FaTrashCan } from "react-icons/fa6";
 import { field } from "@/components/admin/PeopleTab";
 import Pager from "@/components/admin/Pager";
 import SortHeader from "@/components/admin/SortHeader";
 import InviteForm from "@/components/InviteForm";
 import type { Dict } from "@/lib/i18n";
 import { compareText, compareWith, hrefWith, paginate, type Params } from "@/lib/list";
-import { ROLES, type TreeData } from "@/lib/types";
-import { addAllowedEmail, removeAllowedEmail, setUserPerson, setUserRole } from "@/app/admin/actions";
+import { ROLES, roleAtLeast, type Role, type TreeData } from "@/lib/types";
+import { removeUser, setUserPerson, setUserRole } from "@/app/admin/actions";
+import ConfirmButton from "@/components/ConfirmButton";
 import Link from "next/link";
 
 export interface UserRow {
@@ -23,16 +24,16 @@ const saveBtn = "min-h-11 shrink-0 rounded-lg bg-ink px-3 py-2 text-white hover:
 
 export default function UsersTab({
   users,
-  allowed,
   tree,
   viewerId,
+  viewerRole,
   sp,
   t,
 }: {
   users: UserRow[];
-  allowed: { email: string; role: string }[];
   tree: TreeData;
   viewerId: string | null;
+  viewerRole: Role | null;
   sp: Params;
   t: Dict;
 }) {
@@ -106,7 +107,7 @@ export default function UsersTab({
 
         <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-sky/40">
           <table className="block w-full sm:table">
-            <caption className="sr-only">{t.users}</caption>
+            <caption className="sr-only">{t.tabAccounts}</caption>
             <thead className="hidden bg-mist/30 sm:table-header-group">
               <tr>
                 <SortHeader label={t.colUser} field="name" params={params} defaultSort="name" />
@@ -114,18 +115,21 @@ export default function UsersTab({
                 <th scope="col" className="px-3 py-2.5 text-left text-sm font-semibold text-ink/80">
                   {t.linkPerson}
                 </th>
+                <td className="w-40" />
               </tr>
             </thead>
             <tbody className="block divide-y divide-sky/25 sm:table-row-group">
               {rows.length === 0 && (
                 <tr className="block sm:table-row">
-                  <td colSpan={3} className="block px-4 py-10 text-center text-ink/70 sm:table-cell">
+                  <td colSpan={4} className="block px-4 py-10 text-center text-ink/70 sm:table-cell">
                     {t.noRows}
                   </td>
                 </tr>
               )}
               {rows.map((u) => {
                 const self = u.user_id === viewerId;
+                // The database enforces the same rule: only an owner can remove an admin or owner.
+                const protectedRow = roleAtLeast(u.role, "admin") && !roleAtLeast(viewerRole, "owner");
                 return (
                   <tr key={u.user_id} className="block px-1 py-1 sm:table-row sm:p-0">
                     <td className="block break-words px-3 py-2 sm:table-cell sm:align-middle">
@@ -159,6 +163,17 @@ export default function UsersTab({
                         <button className={saveBtn}>{t.save}</button>
                       </form>
                     </td>
+                    <td className="block px-3 pb-3 sm:table-cell sm:py-2 sm:align-middle">
+                      <form action={removeUser.bind(null, u.user_id)}>
+                        <ConfirmButton
+                          message={t.confirmRemoveAccount}
+                          disabled={self || protectedRow}
+                          className="flex min-h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-red-300 px-3 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                        >
+                          <FaTrashCan aria-hidden /> {t.removeAccount}
+                        </ConfirmButton>
+                      </form>
+                    </td>
                   </tr>
                 );
               })}
@@ -179,31 +194,26 @@ export default function UsersTab({
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-bold">{t.invites}</h2>
-        <InviteForm labels={{ create: t.createInvite, created: t.inviteCreated, role: t.role, note: "Note" }} />
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-bold">{t.allowedEmails}</h2>
-        <ul className="flex flex-wrap gap-2">
-          {allowed.map((a) => (
-            <li key={a.email} className="flex items-center gap-2 rounded-full bg-white py-1 pl-3 pr-1 ring-1 ring-sky/60">
-              {a.email} · {a.role}
-              <form action={removeAllowedEmail.bind(null, a.email)}>
-                <button className="rounded-full p-2 text-ink/75 hover:bg-red-100 hover:text-red-700" aria-label={t.remove}>
-                  <FaXmark aria-hidden />
-                </button>
-              </form>
-            </li>
-          ))}
-        </ul>
-        <form action={addAllowedEmail} className="flex flex-wrap gap-2">
-          <input type="email" name="email" required placeholder="name@gmail.com" className={`${field} sm:w-64`} />
-          <select name="role" className={`${field} sm:w-40`}>
-            <option value="member">member</option>
-            <option value="editor">editor</option>
-          </select>
-          <button className="min-h-11 rounded-lg bg-ink px-4 font-medium text-white">{t.add}</button>
-        </form>
+        <InviteForm labels={{ create: t.createInvite, created: t.inviteCreated, role: t.role, note: t.inviteNoteLabel }} />
+        <aside aria-label={t.inviteNotesTitle} className="flex flex-col gap-3 rounded-2xl bg-mist/25 p-4 text-sm text-ink/90 ring-1 ring-sky/40">
+          <h3 className="text-base font-bold text-ink">{t.inviteNotesTitle}</h3>
+          <div>
+            <h4 className="mb-1 font-semibold text-ink">{t.inviteDetailsTitle}</h4>
+            <ul className="list-disc space-y-1 pl-5">
+              {t.inviteDetails.split("|").map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h4 className="mb-1 font-semibold text-ink">{t.inviteLimitsTitle}</h4>
+            <ul className="list-disc space-y-1 pl-5">
+              {t.inviteLimits.split("|").map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        </aside>
       </section>
     </div>
   );
