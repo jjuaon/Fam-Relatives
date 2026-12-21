@@ -28,20 +28,36 @@ Log in once, then run in the SQL editor:
 
     update public.profiles set role = 'owner' where email = 'you@gmail.com';
 
-After that, use /admin/users to approve people:
-- Pre-approve a Google email (becomes member/editor on first login), or
+After that, open Settings (/admin) > Accounts to manage people:
 - Create an invite link and send it over LINE. Opening it, then logging in with Google or LINE, grants the role.
   Links are hashed in the DB, expire in 14 days, and are single-use by default.
+- Anyone who logs in without an invite waits as "pending" until you set their role in the Accounts tab.
 
-## 4. LINE login (optional, UNVERIFIED)
-Supabase supports custom OAuth/OIDC providers (identifier `custom:<name>`). This repo shows the LINE button only when
-`NEXT_PUBLIC_LINE_PROVIDER_ID` is set, e.g. `custom:line`.
-1. LINE Developers → create a LINE Login channel; callback URL `https://<your-project>.supabase.co/auth/v1/callback`.
-2. Supabase → Authentication → Providers → add a custom provider (identifier `line`, issuer `https://access.line.me`
-   or manual OAuth2 endpoints), client ID = channel ID, secret = channel secret, scopes `openid profile`.
-3. Set `NEXT_PUBLIC_LINE_PROVIDER_ID=custom:line`.
-Caveat: LINE signs ID tokens with HS256 (channel secret). I could not confirm Supabase accepts that. If LINE login fails,
-Google + invite links still work. LINE accounts often have no email, which is why invite links exist.
+## 4. LINE login (optional, NOT yet tested end to end)
+The LINE button shows only when `NEXT_PUBLIC_LINE_PROVIDER_ID` is set.
+
+**Use the OAuth2 type, not OIDC.** LINE signs web-login ID tokens with HS256 (the channel secret), and Supabase's OIDC
+provider verifies tokens against the provider's published keys, which for LINE list only ES256. OIDC auto-discovery
+therefore fails. With the OAuth2 type Supabase uses the access token and LINE's userinfo endpoint instead.
+
+1. LINE Developers: create a provider and a "LINE Login" channel (app type: Web app). Callback URL:
+   `https://<your-project>.supabase.co/auth/v1/callback` (copy the exact one Supabase shows, no trailing slash).
+   Publish the channel (while it is "Developing", only testers you add can log in).
+2. Supabase: Authentication > Providers > Custom providers > New provider > **Manual configuration (OAuth2)**.
+   - Identifier: `custom:line`
+   - Client ID: LINE Channel ID; Client secret: LINE Channel secret
+   - Authorization URL: `https://access.line.me/oauth2/v2.1/authorize`
+   - Token URL: `https://api.line.me/oauth2/v2.1/token`
+   - UserInfo URL: `https://api.line.me/oauth2/v2.1/userinfo`
+   - Scopes: `profile openid` (if the dashboard has no scopes field, set them through the API)
+   - Turn **allow users without email** ON (LINE accounts usually have no email; Supabase requires an email by default).
+3. Set `NEXT_PUBLIC_LINE_PROVIDER_ID=custom:line` in `.env.local` and in Vercel, then restart / redeploy.
+
+Still unverified: how Supabase maps LINE's userinfo fields (`sub`, `name`, `picture`) for the OAuth2 type. Test once with
+your own LINE account. If it fails you land on `/login?error=1`; Google and invite links keep working.
+A LINE login is a separate account from the same person's Google login (no automatic merge): give it a role with an
+invite link or in Settings > Accounts, and link it to their person in the tree.
+Free Supabase plans allow 3 custom providers.
 
 ## 5. Vercel
 Import the repo, set the same env vars, and set `NEXT_PUBLIC_SITE_URL` to the production URL.
