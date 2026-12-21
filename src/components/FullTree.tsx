@@ -28,7 +28,7 @@ import PersonSearch from "@/components/PersonSearch";
 import type { Lang } from "@/lib/format";
 import type { Dict } from "@/lib/i18n";
 import { buildIndex, pickDefaultFocus } from "@/lib/hourglass";
-import { checkAdd, nextPartnerKind, type AddCheck } from "@/lib/relations";
+import { checkAdd, girlfriendIds, nextPartnerKind, type AddCheck } from "@/lib/relations";
 import { computeStats, lifeInfo, scopeFor } from "@/lib/stats";
 import type { PartnerKind, PersonNode, TreeData } from "@/lib/types";
 
@@ -47,11 +47,11 @@ const UNIT_GAP = 24; // gap between stacked partners; holds the short bar that j
 const INK = "#355872";
 const SKY = "#7AAACE";
 
-type PersonData = { person: PersonNode; selected: boolean; mine: boolean; life: string | null; draft: boolean };
+type PersonData = { person: PersonNode; selected: boolean; mine: boolean; life: string | null; draft: boolean; tag: string | null };
 type UnionData = { a: string; b: string; kids: string[]; kind: PartnerKind; slot: number };
 
 function PersonFlowNode({ data }: NodeProps<Node<PersonData>>) {
-  const { person, selected, mine, life, draft } = data;
+  const { person, selected, mine, life, draft, tag } = data;
   const surname = person.masked ? null : (person.lastName ?? person.firstName);
   return (
     <div
@@ -70,8 +70,17 @@ function PersonFlowNode({ data }: NodeProps<Node<PersonData>>) {
       <Handle id="t" type="target" position={Position.Top} className="!opacity-0" />
       <Avatar person={person} size={42} />
       <span className="flex min-w-0 flex-col leading-tight">
-        <span className={`truncate text-base font-semibold ${draft && !person.nickname.trim() ? "italic text-ink/50" : "text-ink"}`}>
-          {person.nickname}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`truncate text-base font-semibold ${draft && !person.nickname.trim() ? "italic text-ink/50" : "text-ink"}`}
+          >
+            {person.nickname}
+          </span>
+          {tag && (
+            <span className="shrink-0 rounded-full bg-mist/60 px-1.5 py-px text-[10px] font-medium leading-4 text-ink">
+              {tag}
+            </span>
+          )}
         </span>
         {surname && <span className="truncate text-xs text-ink/65">{surname}</span>}
         {life && <span className="truncate text-[11px] text-ink/55">{life}</span>}
@@ -434,6 +443,8 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
     return ids;
   }, [base, scope]);
 
+  const gfTagged = useMemo(() => girlfriendIds(layoutTree), [layoutTree]);
+
   const nodes = useMemo(() => {
     const persons: Node[] = layoutTree.persons.map((raw) => {
       const isDraft = raw.id === DRAFT_ID;
@@ -450,6 +461,7 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
           mine: p.id === highlightId,
           life: isDraft ? null : (lifeInfo(p, today, lang, t.yearsUnit)?.value ?? null),
           draft: isDraft,
+          tag: gfTagged.has(p.id) ? t.girlfriend : null,
         },
         style: { opacity: !scope || scope.has(p.id) ? 1 : 0.2, transition: "opacity .25s" },
       };
@@ -459,7 +471,7 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
       style: { ...u.style, opacity: !scope || unionScope.has(u.id) ? 1 : 0.2, transition: "opacity .25s" },
     }));
     return [...persons, ...unions];
-  }, [layoutTree, base, scope, unionScope, selectedId, highlightId, today, lang, t.yearsUnit, t.newPerson, dNickname, dLastName, dGender]);
+  }, [layoutTree, base, scope, unionScope, selectedId, highlightId, today, lang, t.yearsUnit, t.newPerson, t.girlfriend, gfTagged, dNickname, dLastName, dGender]);
 
   const edges = useMemo(() => {
     const lit = (id: string) => (scope ? scope.has(id) || unionScope.has(id) : true);

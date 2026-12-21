@@ -23,6 +23,7 @@ export default function PersonSearch({
   noResults,
   hrefBase,
   onPick,
+  autoFocus,
   className = "",
 }: {
   people: SearchablePerson[];
@@ -30,6 +31,7 @@ export default function PersonSearch({
   noResults: string;
   hrefBase?: string;
   onPick?: (id: string) => void;
+  autoFocus?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -100,6 +102,7 @@ export default function PersonSearch({
         placeholder={placeholder}
         value={query}
         autoComplete="off"
+        autoFocus={autoFocus}
         onChange={(e) => {
           setQuery(e.target.value);
           setActive(0);

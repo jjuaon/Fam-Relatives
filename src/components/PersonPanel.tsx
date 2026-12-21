@@ -9,7 +9,7 @@ import {
   FaArrowsLeftRight,
   FaCircleExclamation,
   FaCross,
-  FaDiagramProject,
+  FaCodeCompare,
   FaHeart,
   FaPen,
   FaTrash,
@@ -209,8 +209,8 @@ export default function PersonPanel({
 
       <p className="text-xs text-ink/65">{t.scopeNote}</p>
 
-          <Link href={`/focus?p=${person.id}`} className={`${btn} bg-ink text-white hover:bg-ink/90`}>
-            <FaDiagramProject aria-hidden /> {t.openFocus}
+          <Link href={`/focus?a=${person.id}`} className={`${btn} bg-ink text-white hover:bg-ink/90`}>
+            <FaCodeCompare aria-hidden /> {t.openFocus}
           </Link>
           {person.masked && <p className="text-sm text-ink/75">{t.loginForMore}</p>}
 

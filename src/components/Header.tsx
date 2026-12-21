@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   FaAddressBook,
-  FaDiagramProject,
+  FaCodeCompare,
   FaGear,
   FaRightFromBracket,
   FaRightToBracket,
@@ -39,7 +39,7 @@ export default async function Header() {
             <span className={label}>{t.navTree}</span>
           </Link>
           <Link href="/focus" className={navLink} title={t.navFocus}>
-            <FaDiagramProject aria-hidden className="sm:hidden" />
+            <FaCodeCompare aria-hidden className="sm:hidden" />
             <span className={label}>{t.navFocus}</span>
           </Link>
           {roleAtLeast(viewer.role, "editor") && (
