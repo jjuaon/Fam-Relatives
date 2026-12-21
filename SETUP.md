@@ -4,9 +4,13 @@ Everything below must be done by you (I can't create your Supabase project or Go
 
 ## 1. Supabase project
 1. Create a project at supabase.com (note: free projects pause after ~7 days of no traffic; see "Keep it awake").
-2. SQL editor: paste and run `supabase/migrations/0001_init.sql` (once), then `0002_partner_kind.sql` and `0003_remove_user.sql` (once each).
+2. SQL editor: paste and run `supabase/migrations/0001_init.sql` (once), then `0002_partner_kind.sql`, `0003_remove_user.sql`, `0004_lock_allowed_emails.sql` and `0005_editor_accounts_invites.sql` (once each).
    0002 adds spouse/girlfriend kinds and the rules "one spouse per person, at most 2 parents".
    0003 adds "remove account" for admins/owners (Settings → Accounts). Without it that button shows an error.
+   0004 is a SECURITY fix: it stops the old pre-approved-email list from granting roles (an admin could otherwise
+   create other admins through it). After it, every new account starts as pending.
+   0005 lets editors see the Accounts list (read-only) and create member-only invite links. Without it, editors see
+   only their own account and get an error when creating a link.
 3. Settings → API: copy the project URL and the anon/publishable key.
 4. Copy `.env.local.example` to `.env.local` and fill in the two values.
 

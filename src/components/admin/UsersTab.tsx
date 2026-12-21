@@ -55,6 +55,8 @@ export default function UsersTab({
           : compareWith(nameOf(a) || null, nameOf(b) || null, dir, compareText);
     return c || byName;
   });
+  const canManage = roleAtLeast(viewerRole, "admin");
+  const personName = new Map(tree.persons.map((p) => [p.id, `${p.nickname} ${p.firstName ?? ""}`.trim()]));
   const personOptions = tree.persons.map((p) => ({ id: p.id, label: `${p.nickname} ${p.firstName ?? ""}`.trim() }));
   const { page, pages, rows, from, to } = paginate(filtered, sp.page);
   const hasFilter = Boolean(sp.q || sp.role);
@@ -103,6 +105,9 @@ export default function UsersTab({
           </div>
         </form>
 
+        {!canManage && (
+          <p className="rounded-xl bg-mist/30 px-4 py-3 text-sm text-ink/85 ring-1 ring-sky/40">{t.accountsReadOnly}</p>
+        )}
         <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-sky/40">
           <table className="block w-full sm:table">
             <caption className="sr-only">{t.tabAccounts}</caption>
@@ -134,26 +139,40 @@ export default function UsersTab({
                       <p className="font-semibold text-ink">{u.display_name}</p>
                       <p className="text-sm text-ink/70">{u.email}</p>
                     </td>
-                    <AccountCells
-                      userId={u.user_id}
-                      role={u.role}
-                      personId={u.person_id}
-                      isSelf={self}
-                      persons={personOptions}
-                      labels={{
-                        role: t.role,
-                        linkPerson: t.linkPerson,
-                        save: t.save,
-                        saving: t.saving,
-                        saved: t.saved,
-                        noChanges: t.noChanges,
-                      }}
-                      remove={{
-                        label: t.removeAccount,
-                        confirm: t.confirmRemoveAccount,
-                        hint: self ? t.removeSelfHint : protectedRow ? t.removeProtectedHint : null,
-                      }}
-                    />
+                    {canManage ? (
+                      <AccountCells
+                        userId={u.user_id}
+                        role={u.role}
+                        personId={u.person_id}
+                        isSelf={self}
+                        persons={personOptions}
+                        labels={{
+                          role: t.role,
+                          linkPerson: t.linkPerson,
+                          save: t.save,
+                          saving: t.saving,
+                          saved: t.saved,
+                          noChanges: t.noChanges,
+                        }}
+                        remove={{
+                          label: t.removeAccount,
+                          confirm: t.confirmRemoveAccount,
+                          hint: self ? t.removeSelfHint : protectedRow ? t.removeProtectedHint : null,
+                        }}
+                      />
+                    ) : (
+                      <>
+                        <td className="block px-3 py-1.5 sm:table-cell sm:align-middle">
+                          <span className="inline-flex min-h-8 items-center rounded-full bg-mist/40 px-3 text-sm font-medium text-ink ring-1 ring-sky/40">
+                            {u.role}
+                          </span>
+                        </td>
+                        <td className="block px-3 py-1.5 pb-3 text-ink/80 sm:table-cell sm:py-2 sm:align-middle">
+                          {personName.get(u.person_id ?? "") ?? <span className="text-ink/50">—</span>}
+                        </td>
+                        <td className="hidden sm:table-cell" />
+                      </>
+                    )}
                   </tr>
                 );
               })}
@@ -174,7 +193,16 @@ export default function UsersTab({
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-bold">{t.invites}</h2>
-        <InviteForm labels={{ create: t.createInvite, created: t.inviteCreated, role: t.role, note: t.inviteNoteLabel }} />
+        <InviteForm
+          roles={canManage ? ["member", "editor"] : ["member"]}
+          labels={{
+            create: t.createInvite,
+            created: t.inviteCreated,
+            role: t.role,
+            note: t.inviteNoteLabel,
+            onlyMember: t.inviteOnlyMember,
+          }}
+        />
         <aside aria-label={t.inviteNotesTitle} className="flex flex-col gap-3 rounded-2xl bg-mist/25 p-4 text-sm text-ink/90 ring-1 ring-sky/40">
           <h3 className="text-base font-bold text-ink">{t.inviteNotesTitle}</h3>
           <div>

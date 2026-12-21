@@ -8,13 +8,11 @@ import { getTree, requireRole } from "@/lib/data";
 import { getDict } from "@/lib/i18n";
 import type { Params } from "@/lib/list";
 import { createClient } from "@/lib/supabase/server";
-import { roleAtLeast } from "@/lib/types";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
   const [viewer, { t }] = await Promise.all([requireRole("editor"), getDict()]);
-  const isAdmin = roleAtLeast(viewer.role, "admin");
-  const tab = sp.tab === "users" && isAdmin ? "users" : sp.tab === "new" ? "new" : "people";
+  const tab = sp.tab === "users" ? "users" : sp.tab === "new" ? "new" : "people";
   const tree = await getTree(viewer);
 
   let usersView: React.ReactNode = null;
@@ -51,11 +49,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Link href="/admin?tab=new" aria-current={tab === "new" ? "page" : undefined} className={`${tabClass(tab === "new")} gap-2`}>
           <FaPlus aria-hidden className="size-3.5" /> {t.tabNew}
         </Link>
-        {isAdmin && (
-          <Link href="/admin?tab=users" aria-current={tab === "users" ? "page" : undefined} className={tabClass(tab === "users")}>
-            {t.tabAccounts}
-          </Link>
-        )}
+        <Link href="/admin?tab=users" aria-current={tab === "users" ? "page" : undefined} className={tabClass(tab === "users")}>
+          {t.tabAccounts}
+        </Link>
       </nav>
       {tab === "users" ? (
         usersView

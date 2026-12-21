@@ -7,19 +7,25 @@ import { GENDERS, type PersonNode } from "@/lib/types";
 const label = "flex flex-col gap-1.5 text-sm font-medium text-ink/80";
 
 function Section({
+  id,
   title,
   children,
 }: {
+  id: string;
   title: string;
   children: React.ReactNode;
 }) {
   return (
-    <fieldset className="grid gap-4 rounded-2xl bg-white/80 p-4 ring-1 ring-sky/40 sm:grid-cols-2 sm:p-5">
-      <legend className="float-left col-span-full mb-1 w-full text-base font-bold text-ink sm:-mb-1">
+    <section
+      aria-labelledby={id}
+      className="grid min-w-0 gap-4 rounded-2xl bg-white/80 p-4 ring-1 ring-sky/40 sm:grid-cols-2 sm:p-5"
+    >
+      {/* A plain heading, not <legend>: legends sit on the box edge and in-app browsers (LINE) cannot lay out a grid fieldset. */}
+      <h3 id={id} className="col-span-full text-base font-bold text-ink">
         {title}
-      </legend>
+      </h3>
       {children}
-    </fieldset>
+    </section>
   );
 }
 
@@ -47,7 +53,7 @@ export default async function PersonForm({
       )}
 
       <div className="flex flex-col gap-4">
-        <Section title={t.sectionPhoto}>
+        <Section id="sec-photo" title={t.sectionPhoto}>
           <div className="sm:col-span-2">
             <PhotoField
               current={person?.pfpUrl}
@@ -58,7 +64,7 @@ export default async function PersonForm({
           </div>
         </Section>
 
-        <Section title={t.sectionBasic}>
+        <Section id="sec-basic" title={t.sectionBasic}>
           <label className={`${label} sm:col-span-2`}>
             <span>
               {t.nickname} <span className="text-red-600">*</span>
@@ -90,10 +96,10 @@ export default async function PersonForm({
               className={input}
             />
           </label>
-          <fieldset className="sm:col-span-2">
-            <legend className="mb-1.5 text-sm font-medium text-ink/80">
+          <div role="radiogroup" aria-labelledby="gender-label" className="min-w-0 sm:col-span-2">
+            <span id="gender-label" className="mb-1.5 block text-sm font-medium text-ink/80">
               {t.gender}
-            </legend>
+            </span>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {GENDERS.map((g) => (
                 <label key={g} className="cursor-pointer">
@@ -110,12 +116,12 @@ export default async function PersonForm({
                 </label>
               ))}
             </div>
-          </fieldset>
+          </div>
         </Section>
       </div>
 
       <div className="flex flex-col gap-4">
-        <Section title={t.sectionDates}>
+        <Section id="sec-dates" title={t.sectionDates}>
           <label className={`${label} sm:col-span-2`}>
             {t.birthDate}
             <input
@@ -132,7 +138,7 @@ export default async function PersonForm({
           />
         </Section>
 
-        <Section title={t.sectionNotes}>
+        <Section id="sec-notes" title={t.sectionNotes}>
           <label className={`${label} sm:col-span-2`}>
             {t.notes}
             <textarea

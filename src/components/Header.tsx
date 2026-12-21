@@ -14,6 +14,7 @@ export default async function Header() {
   const links = [
     { href: "/", label: t.navTree },
     { href: "/focus", label: t.navFocus },
+    { href: "/about", label: t.navAbout },
     ...(roleAtLeast(viewer.role, "editor") ? [{ href: "/admin", label: t.navAdmin }] : []),
   ];
   const nextLang = lang === "th" ? "en" : "th";

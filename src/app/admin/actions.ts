@@ -9,7 +9,7 @@ import { maskNickname } from "@/lib/mask";
 import { siteOrigin } from "@/lib/origin";
 import { getDict } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
-import { GENDERS, ROLES } from "@/lib/types";
+import { GENDERS, ROLES, roleAtLeast } from "@/lib/types";
 
 const uuid = z.string().uuid();
 
@@ -78,7 +78,8 @@ const ignoreDuplicate = (error: { code?: string } | null) => {
 
 /** One spouse per person; anyone after that is saved as girlfriend. */
 async function partnerKindFor(supabase: Supabase, ...ids: string[]): Promise<"spouse" | "girlfriend"> {
-  const list = ids.join(",");
+  // These ids go into a PostgREST filter string, so they must be plain UUIDs (no filter syntax).
+  const list = ids.map((i) => uuid.parse(i)).join(",");
   const { data, error } = await supabase
     .from("partnerships")
     .select("id")
@@ -219,6 +220,7 @@ export async function addRelative(
 
 export async function updatePerson(id: string, formData: FormData) {
   await requireRole("editor");
+  id = uuid.parse(id);
   const values = parsePerson(formData);
   const supabase = await createClient();
 
@@ -248,6 +250,7 @@ export async function updatePerson(id: string, formData: FormData) {
 
 export async function deletePerson(id: string) {
   await requireRole("admin");
+  id = uuid.parse(id);
   const supabase = await createClient();
   const { error } = await supabase
     .from("persons")
@@ -263,6 +266,7 @@ export async function deletePerson(id: string) {
 
 export async function addParent(childId: string, formData: FormData) {
   await requireRole("editor");
+  childId = uuid.parse(childId);
   const parentId = uuid.parse(formData.get("other"));
   if (parentId === childId) return;
   const supabase = await createClient();
@@ -273,6 +277,7 @@ export async function addParent(childId: string, formData: FormData) {
 
 export async function addChild(parentId: string, formData: FormData) {
   await requireRole("editor");
+  parentId = uuid.parse(parentId);
   const childId = uuid.parse(formData.get("other"));
   if (parentId === childId) return;
   const supabase = await createClient();
@@ -283,6 +288,8 @@ export async function addChild(parentId: string, formData: FormData) {
 
 export async function removeParentChild(parentId: string, childId: string) {
   await requireRole("editor");
+  parentId = uuid.parse(parentId);
+  childId = uuid.parse(childId);
   const supabase = await createClient();
   const { error } = await supabase
     .from("parent_child")
@@ -295,6 +302,7 @@ export async function removeParentChild(parentId: string, childId: string) {
 
 export async function addPartner(personId: string, formData: FormData) {
   await requireRole("editor");
+  personId = uuid.parse(personId);
   const other = uuid.parse(formData.get("other"));
   if (other === personId) return;
   const supabase = await createClient();
@@ -306,6 +314,7 @@ export async function addPartner(personId: string, formData: FormData) {
 
 export async function removePartnership(id: string) {
   await requireRole("editor");
+  id = uuid.parse(id);
   const supabase = await createClient();
   const { error } = await supabase.from("partnerships").delete().eq("id", id);
   if (error) throw error;
@@ -320,6 +329,7 @@ export type AccountResult = { ok?: true; error?: string } | null;
 export async function updateAccount(userId: string, _prev: AccountResult, formData: FormData): Promise<AccountResult> {
   await requireRole("admin");
   const { t } = await getDict();
+  if (!uuid.safeParse(userId).success) return { error: t.errSaveFailed };
   const field = (k: string) => {
     const v = formData.get(k);
     return typeof v === "string" ? v : "";
@@ -355,6 +365,7 @@ export async function updateAccount(userId: string, _prev: AccountResult, formDa
 export async function removeUser(userId: string, _prev: AccountResult, _formData: FormData): Promise<AccountResult> {
   await requireRole("admin");
   const { t } = await getDict();
+  if (!uuid.safeParse(userId).success) return { error: t.errRemoveFailed };
   const supabase = await createClient();
   const { error } = await supabase.rpc("remove_user", { p_user: userId });
   if (error) {
@@ -374,11 +385,15 @@ export async function removeUser(userId: string, _prev: AccountResult, _formData
 export type InviteResult = { link?: string; error?: string } | null;
 
 export async function createInvite(_prev: InviteResult, formData: FormData): Promise<InviteResult> {
-  const viewer = await requireRole("admin");
+  // Editors may invite, but only as "member" (and for one person). Admins and owners may also invite editors.
+  // The database enforces the same limits (migration 0005), so this is not the only guard.
+  const viewer = await requireRole("editor");
+  const isAdmin = roleAtLeast(viewer.role, "admin");
+  const { t } = await getDict();
   try {
-    const role = z.enum(["member", "editor"]).parse(formData.get("role"));
+    const role = z.enum(isAdmin ? ["member", "editor"] : ["member"]).parse(formData.get("role"));
     const note = text(formData, "note");
-    const maxUses = z.coerce.number().int().min(1).max(50).parse(formData.get("max_uses") ?? 1);
+    const maxUses = isAdmin ? z.coerce.number().int().min(1).max(50).parse(formData.get("max_uses") ?? 1) : 1;
     const token = randomBytes(24).toString("base64url");
     const supabase = await createClient();
     const { error } = await supabase.from("invites").insert({
@@ -388,7 +403,8 @@ export async function createInvite(_prev: InviteResult, formData: FormData): Pro
       max_uses: maxUses,
       created_by: viewer.userId,
     });
-    if (error) return { error: error.message };
+    // 42501 = row-level security refused it: for an editor that means migration 0005 has not been run yet.
+    if (error) return { error: error.code === "42501" && !isAdmin ? t.errInviteNeedMigration : error.message };
     return { link: `${await siteOrigin()}/invite/${token}` };
   } catch {
     return { error: "Invalid input" };
