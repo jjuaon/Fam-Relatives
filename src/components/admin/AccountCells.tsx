@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useId, useState } from "react";
-import { FaCheck, FaCircleExclamation } from "react-icons/fa6";
-import { updateAccount, type AccountResult } from "@/app/admin/actions";
+import { FaCheck, FaCircleExclamation, FaTrashCan } from "react-icons/fa6";
+import { removeUser, updateAccount, type AccountResult } from "@/app/admin/actions";
+import ConfirmButton from "@/components/ConfirmButton";
 import { ROLES } from "@/lib/types";
 
 const field = "min-h-11 w-full min-w-0 rounded-lg border border-sky/60 bg-white px-2 py-2 text-ink disabled:bg-cream disabled:text-ink/60";
@@ -38,7 +39,7 @@ export default function AccountCells({
   isSelf,
   persons,
   labels,
-  children,
+  remove,
 }: {
   userId: string;
   role: string;
@@ -46,11 +47,12 @@ export default function AccountCells({
   isSelf: boolean;
   persons: { id: string; label: string }[];
   labels: { role: string; linkPerson: string; save: string; saving: string; saved: string; noChanges: string };
-  /** The server-rendered "remove account" form, shown right of the Save button. */
-  children: React.ReactNode;
+  /** `hint` explains why the button is off (own account / protected role); empty when removal is allowed. */
+  remove: { label: string; confirm: string; hint: string | null };
 }) {
   const formId = useId();
   const [state, action, pending] = useActionState<AccountResult, FormData>(updateAccount.bind(null, userId), null);
+  const [removeState, removeAction, removing] = useActionState<AccountResult, FormData>(removeUser.bind(null, userId), null);
   const [roleValue, setRoleValue] = useState(role);
   const [personValue, setPersonValue] = useState(personId ?? "");
 
@@ -110,9 +112,23 @@ export default function AccountCells({
             >
               {pending ? labels.saving : labels.save}
             </button>
-            {children}
+            <form action={removeAction} className="shrink-0">
+              <ConfirmButton
+                message={remove.confirm}
+                disabled={remove.hint !== null || removing}
+                ariaLabel={remove.label}
+                title={remove.hint ?? remove.label}
+                className="flex size-11 items-center justify-center rounded-lg border border-red-300 text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+              >
+                <FaTrashCan aria-hidden />
+              </ConfirmButton>
+            </form>
           </div>
-          {showResult && <ResultLine state={showResult} labels={labels} />}
+          {removeState?.error ? (
+            <ResultLine state={removeState} labels={labels} />
+          ) : (
+            showResult && <ResultLine state={showResult} labels={labels} />
+          )}
         </div>
       </td>
     </>

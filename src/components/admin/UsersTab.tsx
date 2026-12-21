@@ -1,4 +1,3 @@
-import { FaTrashCan } from "react-icons/fa6";
 import { field } from "@/components/admin/PeopleTab";
 import Pager from "@/components/admin/Pager";
 import SortHeader from "@/components/admin/SortHeader";
@@ -6,9 +5,7 @@ import InviteForm from "@/components/InviteForm";
 import type { Dict } from "@/lib/i18n";
 import { compareText, compareWith, hrefWith, paginate, type Params } from "@/lib/list";
 import { ROLES, roleAtLeast, type Role, type TreeData } from "@/lib/types";
-import { removeUser } from "@/app/admin/actions";
 import AccountCells from "@/components/admin/AccountCells";
-import ConfirmButton from "@/components/ConfirmButton";
 import Link from "next/link";
 
 export interface UserRow {
@@ -151,19 +148,12 @@ export default function UsersTab({
                         saved: t.saved,
                         noChanges: t.noChanges,
                       }}
-                    >
-                      <form action={removeUser.bind(null, u.user_id)} className="shrink-0">
-                        <ConfirmButton
-                          message={t.confirmRemoveAccount}
-                          disabled={self || protectedRow}
-                          ariaLabel={t.removeAccount}
-                          title={t.removeAccount}
-                          className="flex size-11 items-center justify-center rounded-lg border border-red-300 text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
-                        >
-                          <FaTrashCan aria-hidden />
-                        </ConfirmButton>
-                      </form>
-                    </AccountCells>
+                      remove={{
+                        label: t.removeAccount,
+                        confirm: t.confirmRemoveAccount,
+                        hint: self ? t.removeSelfHint : protectedRow ? t.removeProtectedHint : null,
+                      }}
+                    />
                   </tr>
                 );
               })}

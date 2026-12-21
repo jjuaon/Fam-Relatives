@@ -350,15 +350,25 @@ export async function updateAccount(userId: string, _prev: AccountResult, formDa
   return { ok: true };
 }
 
-export async function removeUser(userId: string) {
+// (_prev, _formData) are only there to fit useActionState
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function removeUser(userId: string, _prev: AccountResult, _formData: FormData): Promise<AccountResult> {
   await requireRole("admin");
+  const { t } = await getDict();
   const supabase = await createClient();
   const { error } = await supabase.rpc("remove_user", { p_user: userId });
   if (error) {
     // PGRST202 = the function does not exist yet: migration 0003 has not been run.
-    throw new Error(error.code === "PGRST202" ? "Run supabase/migrations/0003_remove_user.sql in Supabase first" : error.message);
+    if (error.code === "PGRST202") return { error: t.errNeedMigration };
+    const m = error.message;
+    if (m.includes("only an owner")) return { error: t.errRemoveOwnerOnly };
+    if (m.includes("yourself")) return { error: t.errRemoveSelf };
+    if (m.includes("last owner")) return { error: t.errLastOwner };
+    if (m.includes("unknown user")) return { error: t.errUnknownUser };
+    return { error: `${t.errRemoveFailed} (${m})` };
   }
   revalidatePath("/admin");
+  return { ok: true };
 }
 
 export type InviteResult = { link?: string; error?: string } | null;
