@@ -6,12 +6,14 @@ export default function ConfirmButton({
   className,
   disabled,
   ariaLabel,
+  title,
   children,
 }: {
   message: string;
   className?: string;
   disabled?: boolean;
   ariaLabel?: string;
+  title?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -19,6 +21,7 @@ export default function ConfirmButton({
       type="submit"
       disabled={disabled}
       aria-label={ariaLabel}
+      title={title}
       className={className}
       onClick={(e) => {
         if (!window.confirm(message)) e.preventDefault();

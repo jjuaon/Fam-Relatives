@@ -314,23 +314,40 @@ export async function removePartnership(id: string) {
 
 // ------------------------------------------------------------------ users
 
-export async function setUserRole(userId: string, formData: FormData) {
-  await requireRole("admin");
-  const role = z.enum(ROLES).parse(formData.get("role"));
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("set_user_role", { p_user: userId, p_role: role });
-  if (error) throw error;
-  revalidatePath("/admin");
-}
+export type AccountResult = { ok?: true; error?: string } | null;
 
-export async function setUserPerson(userId: string, formData: FormData) {
+/** One Save for a whole account row: changes the role and/or the linked person, only what differs. */
+export async function updateAccount(userId: string, _prev: AccountResult, formData: FormData): Promise<AccountResult> {
   await requireRole("admin");
-  const raw = formData.get("person");
-  const person = typeof raw === "string" && raw ? uuid.parse(raw) : null;
+  const { t } = await getDict();
+  const field = (k: string) => {
+    const v = formData.get(k);
+    return typeof v === "string" ? v : "";
+  };
+  const fail = (message: string): AccountResult => {
+    if (message.includes("only an owner")) return { error: t.errOwnerOnly };
+    if (message.includes("own role")) return { error: t.errOwnRole };
+    return { error: `${t.errSaveFailed} (${message})` };
+  };
+
   const supabase = await createClient();
-  const { error } = await supabase.rpc("set_user_person", { p_user: userId, p_person: person });
-  if (error) throw error;
+  const role = field("role");
+  if (role && role !== field("role_was")) {
+    const parsed = z.enum(ROLES).safeParse(role);
+    if (!parsed.success) return { error: t.errSaveFailed };
+    const { error } = await supabase.rpc("set_user_role", { p_user: userId, p_role: parsed.data });
+    if (error) return fail(error.message);
+  }
+
+  const person = field("person");
+  if (person !== field("person_was")) {
+    if (person && !uuid.safeParse(person).success) return { error: t.errSaveFailed };
+    const { error } = await supabase.rpc("set_user_person", { p_user: userId, p_person: person || null });
+    if (error) return fail(error.message);
+  }
+
   revalidatePath("/admin");
+  return { ok: true };
 }
 
 export async function removeUser(userId: string) {

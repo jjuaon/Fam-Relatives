@@ -6,7 +6,8 @@ import InviteForm from "@/components/InviteForm";
 import type { Dict } from "@/lib/i18n";
 import { compareText, compareWith, hrefWith, paginate, type Params } from "@/lib/list";
 import { ROLES, roleAtLeast, type Role, type TreeData } from "@/lib/types";
-import { removeUser, setUserPerson, setUserRole } from "@/app/admin/actions";
+import { removeUser } from "@/app/admin/actions";
+import AccountCells from "@/components/admin/AccountCells";
 import ConfirmButton from "@/components/ConfirmButton";
 import Link from "next/link";
 
@@ -20,7 +21,6 @@ export interface UserRow {
 }
 
 const label = "flex min-w-0 flex-col gap-1 text-sm font-medium text-ink/80";
-const saveBtn = "min-h-11 shrink-0 rounded-lg bg-ink px-3 py-2 text-white hover:bg-ink/90 disabled:opacity-40";
 
 export default function UsersTab({
   users,
@@ -58,6 +58,7 @@ export default function UsersTab({
           : compareWith(nameOf(a) || null, nameOf(b) || null, dir, compareText);
     return c || byName;
   });
+  const personOptions = tree.persons.map((p) => ({ id: p.id, label: `${p.nickname} ${p.firstName ?? ""}`.trim() }));
   const { page, pages, rows, from, to } = paginate(filtered, sp.page);
   const hasFilter = Boolean(sp.q || sp.role);
 
@@ -115,7 +116,7 @@ export default function UsersTab({
                 <th scope="col" className="px-3 py-2.5 text-left text-sm font-semibold text-ink/80">
                   {t.linkPerson}
                 </th>
-                <td className="w-40" />
+                <td className="w-52" />
               </tr>
             </thead>
             <tbody className="block divide-y divide-sky/25 sm:table-row-group">
@@ -136,44 +137,33 @@ export default function UsersTab({
                       <p className="font-semibold text-ink">{u.display_name}</p>
                       <p className="text-sm text-ink/70">{u.email}</p>
                     </td>
-                    <td className="block px-3 py-1.5 sm:table-cell sm:align-middle">
-                      <form action={setUserRole.bind(null, u.user_id)} className="flex gap-2">
-                        <select name="role" defaultValue={u.role} disabled={self} aria-label={t.role} className={field}>
-                          {ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                        </select>
-                        <button disabled={self} className={saveBtn}>
-                          {t.save}
-                        </button>
-                      </form>
-                    </td>
-                    <td className="block px-3 py-1.5 pb-3 sm:table-cell sm:py-2 sm:align-middle">
-                      <form action={setUserPerson.bind(null, u.user_id)} className="flex gap-2">
-                        <select name="person" defaultValue={u.person_id ?? ""} aria-label={t.linkPerson} className={field}>
-                          <option value="">{t.linkPerson}</option>
-                          {tree.persons.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.nickname} {p.firstName ?? ""}
-                            </option>
-                          ))}
-                        </select>
-                        <button className={saveBtn}>{t.save}</button>
-                      </form>
-                    </td>
-                    <td className="block px-3 pb-3 sm:table-cell sm:py-2 sm:align-middle">
-                      <form action={removeUser.bind(null, u.user_id)}>
+                    <AccountCells
+                      userId={u.user_id}
+                      role={u.role}
+                      personId={u.person_id}
+                      isSelf={self}
+                      persons={personOptions}
+                      labels={{
+                        role: t.role,
+                        linkPerson: t.linkPerson,
+                        save: t.save,
+                        saving: t.saving,
+                        saved: t.saved,
+                        noChanges: t.noChanges,
+                      }}
+                    >
+                      <form action={removeUser.bind(null, u.user_id)} className="shrink-0">
                         <ConfirmButton
                           message={t.confirmRemoveAccount}
                           disabled={self || protectedRow}
-                          className="flex min-h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-red-300 px-3 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                          ariaLabel={t.removeAccount}
+                          title={t.removeAccount}
+                          className="flex size-11 items-center justify-center rounded-lg border border-red-300 text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
                         >
-                          <FaTrashCan aria-hidden /> {t.removeAccount}
+                          <FaTrashCan aria-hidden />
                         </ConfirmButton>
                       </form>
-                    </td>
+                    </AccountCells>
                   </tr>
                 );
               })}

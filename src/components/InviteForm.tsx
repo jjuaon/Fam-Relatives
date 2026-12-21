@@ -14,20 +14,20 @@ export default function InviteForm({
       <form action={action} className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-sm">
           {labels.role}
-          <select name="role" className="rounded-lg border border-sky/60 px-2 py-2">
+          <select name="role" className="min-h-11 rounded-lg border border-sky/60 bg-white px-2 py-2">
             <option value="member">member</option>
             <option value="editor">editor</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm">
           {labels.note}
-          <input name="note" maxLength={80} className="rounded-lg border border-sky/60 px-2 py-2" />
+          <input name="note" maxLength={80} className="min-h-11 rounded-lg border border-sky/60 bg-white px-2 py-2" />
         </label>
         <input type="hidden" name="max_uses" value="1" />
         <button
           type="submit"
           disabled={pending}
-          className="rounded-lg bg-ink px-4 py-2 font-semibold text-white hover:bg-ink/90 disabled:opacity-60"
+          className="min-h-11 rounded-lg bg-ink px-4 py-2 font-semibold text-white hover:bg-ink/90 disabled:opacity-60"
         >
           {labels.create}
         </button>
