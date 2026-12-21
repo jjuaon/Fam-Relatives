@@ -5,7 +5,7 @@ import type { Lang } from "@/lib/format";
 export { formatDate, type Lang } from "@/lib/format";
 
 const th = {
-  appName: "ต้นไม้ครอบครัว",
+  appName: "Fam@Relatives",
   navFocus: "มุมมองรอบตัว",
   navTree: "ต้นไม้ครอบครัว",
   treeHint: "แตะที่คนใดคนหนึ่งเพื่อดูญาติรอบตัว · ลากเพื่อเลื่อน · บีบนิ้วเพื่อซูม",
@@ -27,14 +27,11 @@ const th = {
   close: "ปิด",
   scopeNote: "ไฮไลต์ญาติ ±2 รุ่น คนอื่นจางลง แตะพื้นที่ว่างเพื่อดูทั้งหมด",
   stats: "สถิติ",
-  statParents: "พ่อแม่",
   statSiblings: "พี่น้อง",
   statPartners: "คู่สมรส",
   statChildren: "ลูก",
-  statGrandchildren: "หลาน",
-  statAncestors: "บรรพบุรุษทั้งหมด",
   statDescendants: "ลูกหลานทั้งหมด",
-  statSpan: "จำนวนรุ่นในสายนี้",
+  statGeneration: "รุ่นที่",
   statAge: "อายุ",
   yearsUnit: "ปี",
   openFocus: "ดูมุมมองรอบตัว",
@@ -98,7 +95,7 @@ const th = {
 export type Dict = { [K in keyof typeof th]: string };
 
 const en: Dict = {
-  appName: "Family Tree",
+  appName: "Fam@Relatives",
   navFocus: "Focus view",
   navTree: "Family tree",
   treeHint: "Tap a person to see their relatives · drag to move · pinch to zoom",
@@ -120,14 +117,11 @@ const en: Dict = {
   close: "Close",
   scopeNote: "Highlighting relatives ±2 generations. Others fade. Tap empty space to show all.",
   stats: "Stats",
-  statParents: "Parents",
   statSiblings: "Siblings",
   statPartners: "Partners",
   statChildren: "Children",
-  statGrandchildren: "Grandchildren",
-  statAncestors: "All ancestors",
   statDescendants: "All descendants",
-  statSpan: "Generations in this line",
+  statGeneration: "Generation",
   statAge: "Age",
   yearsUnit: "yrs",
   openFocus: "Open focus view",

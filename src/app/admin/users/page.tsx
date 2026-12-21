@@ -11,7 +11,7 @@ import {
   setUserRole,
 } from "@/app/admin/actions";
 
-const field = "rounded-lg border border-sky/60 bg-white px-2 py-2";
+const field = "min-h-11 min-w-0 flex-1 rounded-lg border border-sky/60 bg-white px-2 py-2 sm:flex-none";
 
 export default async function UsersPage() {
   await requireRole("admin");
@@ -33,11 +33,11 @@ export default async function UsersPage() {
             const self = u.user_id === viewer.userId;
             return (
               <li key={u.user_id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-3 ring-1 ring-sky/40">
-                <div className="min-w-48 flex-1">
+                <div className="w-full min-w-0 flex-1 break-words sm:min-w-48">
                   <p className="font-semibold">{u.display_name}</p>
                   <p className="text-sm text-ink/75">{u.email}</p>
                 </div>
-                <form action={setUserRole.bind(null, u.user_id)} className="flex gap-2">
+                <form action={setUserRole.bind(null, u.user_id)} className="flex w-full gap-2 sm:w-auto">
                   <select name="role" defaultValue={u.role} disabled={self} aria-label={t.role} className={field}>
                     {ROLES.map((r) => (
                       <option key={r} value={r}>
@@ -45,11 +45,11 @@ export default async function UsersPage() {
                       </option>
                     ))}
                   </select>
-                  <button disabled={self} className="rounded-lg bg-ink px-3 py-2 text-white disabled:opacity-40">
+                  <button disabled={self} className="min-h-11 rounded-lg bg-ink px-3 py-2 text-white disabled:opacity-40">
                     {t.save}
                   </button>
                 </form>
-                <form action={setUserPerson.bind(null, u.user_id)} className="flex gap-2">
+                <form action={setUserPerson.bind(null, u.user_id)} className="flex w-full gap-2 sm:w-auto">
                   <select name="person" defaultValue={u.person_id ?? ""} aria-label={t.linkPerson} className={field}>
                     <option value="">{t.linkPerson}</option>
                     {tree.persons.map((p) => (
@@ -58,7 +58,7 @@ export default async function UsersPage() {
                       </option>
                     ))}
                   </select>
-                  <button className="rounded-lg bg-ink px-3 py-2 text-white">{t.save}</button>
+                  <button className="min-h-11 rounded-lg bg-ink px-3 py-2 text-white">{t.save}</button>
                 </form>
               </li>
             );
@@ -93,7 +93,7 @@ export default async function UsersPage() {
             <option value="member">member</option>
             <option value="editor">editor</option>
           </select>
-          <button className="rounded-lg bg-ink px-3 py-2 font-medium text-white">{t.add}</button>
+          <button className="min-h-11 rounded-lg bg-ink px-3 py-2 font-medium text-white">{t.add}</button>
         </form>
       </section>
     </div>

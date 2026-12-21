@@ -14,24 +14,25 @@ import { deletePerson } from "@/app/admin/actions";
 import { Avatar } from "@/components/PersonCard";
 import { formatDate, type Lang } from "@/lib/format";
 import type { Dict } from "@/lib/i18n";
-import type { PersonStats } from "@/lib/stats";
+import { lifeInfo, type PersonStats } from "@/lib/stats";
 import type { PersonNode } from "@/lib/types";
 
-function Stat({ label, value }: { label: string; value: string | number }) {
+function Stat({ label, value, small }: { label: string; value: string | number; small?: boolean }) {
   return (
     <div className="rounded-xl bg-white/70 px-3 py-2 ring-1 ring-sky/30">
-      <div className="text-2xl font-bold leading-none text-ink">{value}</div>
+      <div className={`${small ? "text-base" : "text-2xl"} font-bold leading-none text-ink`}>{value}</div>
       <div className="mt-1 text-xs text-ink/70">{label}</div>
     </div>
   );
 }
 
 const btn =
-  "flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition";
+  "flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition";
 
 export default function PersonPanel({
   person,
   stats,
+  today,
   t,
   lang,
   canEdit,
@@ -40,6 +41,7 @@ export default function PersonPanel({
 }: {
   person: PersonNode;
   stats: PersonStats;
+  today: string;
   t: Dict;
   lang: Lang;
   canEdit: boolean;
@@ -48,12 +50,12 @@ export default function PersonPanel({
 }) {
   const fullName = [person.firstName, person.lastName].filter(Boolean).join(" ");
   const genderLabel = person.masked ? "" : t[person.gender];
+  const life = lifeInfo(person, today, lang, t.yearsUnit);
 
   return (
     <aside
       aria-label={person.nickname}
-      className="absolute inset-x-2 bottom-2 z-20 flex h-[50%] flex-col gap-4 overflow-y-auto rounded-3xl border border-sky/40 bg-cream/90 p-4 shadow-[0_20px_50px_-20px_rgba(53,88,114,0.6)] backdrop-blur-md md:inset-x-auto md:bottom-3 md:right-3 md:top-3 md:h-auto md:w-[22rem]"
-    >
+      className="absolute bottom-2 right-2 top-2 z-20 flex w-[min(22rem,60vw)] flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl border border-sky/40 bg-cream/90 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_20px_50px_-20px_rgba(53,88,114,0.6)] backdrop-blur-md max-md:portrait:left-2 max-md:portrait:top-auto max-md:portrait:h-[52%] max-md:portrait:w-auto">
       <div className="flex items-start gap-3">
         <Avatar person={person} size={64} />
         <div className="min-w-0 flex-1">
@@ -69,7 +71,7 @@ export default function PersonPanel({
           type="button"
           onClick={onClose}
           aria-label={t.close}
-          className="rounded-full p-2 text-ink/70 hover:bg-mist/40"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink/70 hover:bg-mist/40"
         >
           <FaXmark aria-hidden />
         </button>
@@ -94,21 +96,23 @@ export default function PersonPanel({
       <section>
         <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink/70">{t.stats}</h3>
         <div className="grid grid-cols-3 gap-2">
-          <Stat label={t.statParents} value={stats.parents} />
-          <Stat label={t.statSiblings} value={stats.siblings} />
-          <Stat label={t.statPartners} value={stats.partners} />
+          {stats.partnerNames.length > 0 && (
+            <div className="col-span-3 rounded-xl bg-white/70 px-3 py-2 ring-1 ring-sky/30">
+              <div className="text-xs text-ink/70">{t.statPartners}</div>
+              <div className="mt-0.5 font-semibold text-ink">{stats.partnerNames.join(", ")}</div>
+            </div>
+          )}
+          {life && (
+            <Stat
+              label={life.ageAtDeath ? `${t.statAge} ${life.ageAtDeath}` : t.statAge}
+              value={life.value}
+              small={Boolean(life.ageAtDeath)}
+            />
+          )}
           <Stat label={t.statChildren} value={stats.children} />
-          <Stat label={t.statGrandchildren} value={stats.grandchildren} />
-          {stats.ageYears !== null ? (
-            <Stat label={t.statAge} value={`${stats.ageYears} ${t.yearsUnit}`} />
-          ) : (
-            <Stat label={t.statSpan} value={stats.generationsUp + stats.generationsDown + 1} />
-          )}
-          <Stat label={t.statAncestors} value={stats.ancestors} />
+          <Stat label={t.statSiblings} value={stats.siblings} />
+          <Stat label={t.statGeneration} value={stats.generation} />
           <Stat label={t.statDescendants} value={stats.descendants} />
-          {stats.ageYears !== null && (
-            <Stat label={t.statSpan} value={stats.generationsUp + stats.generationsDown + 1} />
-          )}
         </div>
       </section>
 

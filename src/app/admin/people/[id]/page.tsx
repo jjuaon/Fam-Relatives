@@ -17,7 +17,7 @@ import { createClient } from "@/lib/supabase/server";
 
 function PersonSelect({ name, people, label }: { name: string; people: PersonNode[]; label: string }) {
   return (
-    <select name={name} required aria-label={label} className="rounded-lg border border-sky/60 bg-white px-2 py-2">
+    <select name={name} required aria-label={label} className="min-h-11 min-w-0 flex-1 rounded-lg border border-sky/60 bg-white px-2 py-2">
       <option value="">—</option>
       {people.map((p) => (
         <option key={p.id} value={p.id}>
@@ -47,8 +47,8 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
     .or(`person_a.eq.${id},person_b.eq.${id}`);
 
   const chip = "flex items-center gap-2 rounded-full bg-white py-1 pl-3 pr-1 ring-1 ring-sky/60";
-  const xBtn = "rounded-full p-2 text-ink/75 hover:bg-red-100 hover:text-red-700";
-  const addBtn = "rounded-lg bg-ink px-3 py-2 font-medium text-white hover:bg-ink/90";
+  const xBtn = "flex size-10 items-center justify-center rounded-full text-ink/75 hover:bg-red-100 hover:text-red-700";
+  const addBtn = "min-h-11 rounded-lg bg-ink px-4 py-2 font-medium text-white hover:bg-ink/90";
 
   return (
     <div className="flex flex-col gap-8">
@@ -73,7 +73,7 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
             </li>
           ))}
         </ul>
-        <form action={addParent.bind(null, id)} className="flex gap-2">
+        <form action={addParent.bind(null, id)} className="flex flex-wrap gap-2">
           <PersonSelect name="other" people={others} label={t.parents} />
           <button className={addBtn}>{t.add}</button>
         </form>
@@ -96,7 +96,7 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
             );
           })}
         </ul>
-        <form action={addPartner.bind(null, id)} className="flex gap-2">
+        <form action={addPartner.bind(null, id)} className="flex flex-wrap gap-2">
           <PersonSelect name="other" people={others} label={t.partners} />
           <button className={addBtn}>{t.add}</button>
         </form>
@@ -116,7 +116,7 @@ export default async function EditPersonPage({ params }: { params: Promise<{ id:
             </li>
           ))}
         </ul>
-        <form action={addChild.bind(null, id)} className="flex gap-2">
+        <form action={addChild.bind(null, id)} className="flex flex-wrap gap-2">
           <PersonSelect name="other" people={others} label={t.children} />
           <button className={addBtn}>{t.add}</button>
         </form>

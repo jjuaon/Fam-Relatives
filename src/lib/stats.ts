@@ -1,17 +1,15 @@
+import type { Lang } from "@/lib/format";
 import { buildIndex } from "@/lib/hourglass";
 import type { PersonNode, TreeData } from "@/lib/types";
 
 export interface PersonStats {
-  parents: number;
+  /** Nicknames of partners (empty for masked viewers). */
+  partnerNames: string[];
   siblings: number;
-  partners: number;
   children: number;
-  grandchildren: number;
-  ancestors: number;
   descendants: number;
-  generationsUp: number;
-  generationsDown: number;
-  ageYears: number | null;
+  /** 1 = the oldest generation in the tree. Partners who married in share their spouse's generation. */
+  generation: number;
 }
 
 /** Walks `next` repeatedly; returns everything found and how many generations deep it went. */
@@ -39,44 +37,90 @@ function walk(start: string, next: (id: string) => string[], maxLevels = Infinit
 }
 
 /** Age in whole years. `today` is passed in (YYYY-MM-DD) to keep rendering pure. */
-function ageYears(person: PersonNode, today: string): number | null {
-  if (person.masked || !person.birthDate) return null;
-  const end = person.deathDate ?? today;
-  const [by, bm, bd] = person.birthDate.split("-").map(Number);
-  const [ey, em, ed] = end.split("-").map(Number);
+function ageYears(birthDate: string, endDate: string): number | null {
+  const [by, bm, bd] = birthDate.split("-").map(Number);
+  const [ey, em, ed] = endDate.split("-").map(Number);
   if ([by, bm, bd, ey, em, ed].some((n) => Number.isNaN(n))) return null;
   let age = ey - by;
   if (em < bm || (em === bm && ed < bd)) age--;
   return age >= 0 ? age : null;
 }
 
-export function computeStats(tree: TreeData, id: string, today: string): PersonStats | null {
+export interface LifeInfo {
+  /** Living: "54 ปี". Deceased: "2481–2560" (Buddhist Era in Thai). */
+  value: string;
+  /** Deceased only: the age reached, e.g. "79 ปี". */
+  ageAtDeath?: string;
+}
+
+export function lifeInfo(person: PersonNode, today: string, lang: Lang, unit: string): LifeInfo | null {
+  if (person.masked || !person.birthDate) return null;
+  const year = (d: string) => Number(d.slice(0, 4)) + (lang === "th" ? 543 : 0);
+  if (person.deathDate) {
+    const age = ageYears(person.birthDate, person.deathDate);
+    return {
+      value: `${year(person.birthDate)}–${year(person.deathDate)}`,
+      ageAtDeath: age === null ? undefined : `${age} ${unit}`,
+    };
+  }
+  const age = ageYears(person.birthDate, today);
+  return age === null ? null : { value: `${age} ${unit}` };
+}
+
+/**
+ * Generation numbers across the whole tree: people with no parents start at 1, a
+ * child is one more than its deepest parent, and someone who married in (no parents
+ * of their own) takes their spouse's generation. Bounded loop, so cycles cannot hang it.
+ */
+function generations(tree: TreeData): Map<string, number> {
+  const { parentsOf, partnersOf } = buildIndex(tree);
+  const gen = new Map<string, number>();
+  const hasParents = (id: string) => (parentsOf.get(id)?.length ?? 0) > 0;
+
+  // Roots whose partners are also roots (or who are alone) start at generation 1.
+  for (const p of tree.persons) {
+    if (!hasParents(p.id) && !(partnersOf.get(p.id) ?? []).some(hasParents)) gen.set(p.id, 1);
+  }
+
+  for (let i = 0; i < tree.persons.length + 2; i++) {
+    let changed = false;
+    for (const p of tree.persons) {
+      if (hasParents(p.id)) {
+        const known = (parentsOf.get(p.id) ?? []).map((x) => gen.get(x)).filter((g): g is number => g !== undefined);
+        if (known.length) {
+          const g = Math.max(...known) + 1;
+          if (gen.get(p.id) !== g) {
+            gen.set(p.id, g);
+            changed = true;
+          }
+        }
+      } else {
+        const spouse = (partnersOf.get(p.id) ?? []).find((x) => hasParents(x) && gen.has(x));
+        if (spouse !== undefined && gen.get(p.id) !== gen.get(spouse)) {
+          gen.set(p.id, gen.get(spouse)!);
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  return gen;
+}
+
+export function computeStats(tree: TreeData, id: string): PersonStats | null {
   const { byId, parentsOf, childrenOf, partnersOf } = buildIndex(tree);
   const person = byId.get(id);
   if (!person) return null;
 
-  const parents = parentsOf.get(id) ?? [];
-  const children = childrenOf.get(id) ?? [];
   const siblings = new Set<string>();
-  for (const p of parents) for (const c of childrenOf.get(p) ?? []) if (c !== id) siblings.add(c);
-
-  const grandchildren = new Set<string>();
-  for (const c of children) for (const g of childrenOf.get(c) ?? []) grandchildren.add(g);
-
-  const up = walk(id, (x) => parentsOf.get(x) ?? []);
-  const down = walk(id, (x) => childrenOf.get(x) ?? []);
+  for (const p of parentsOf.get(id) ?? []) for (const c of childrenOf.get(p) ?? []) if (c !== id) siblings.add(c);
 
   return {
-    parents: parents.length,
+    partnerNames: person.masked ? [] : (partnersOf.get(id) ?? []).map((x) => byId.get(x)?.nickname ?? "").filter(Boolean),
     siblings: siblings.size,
-    partners: (partnersOf.get(id) ?? []).length,
-    children: children.length,
-    grandchildren: grandchildren.size,
-    ancestors: up.found.size,
-    descendants: down.found.size,
-    generationsUp: up.depth,
-    generationsDown: down.depth,
-    ageYears: ageYears(person, today),
+    children: (childrenOf.get(id) ?? []).length,
+    descendants: walk(id, (x) => childrenOf.get(x) ?? []).found.size,
+    generation: generations(tree).get(id) ?? 1,
   };
 }
 

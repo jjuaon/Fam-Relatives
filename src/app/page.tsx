@@ -1,4 +1,5 @@
 import Banner from "@/components/Banner";
+import DismissibleNotice from "@/components/DismissibleNotice";
 import FullTree from "@/components/FullTree";
 import { getTree, getViewer } from "@/lib/data";
 import { getDict } from "@/lib/i18n";
@@ -19,14 +20,16 @@ export default async function HomePage({
   const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="relative h-[calc(100dvh-4.75rem)] min-h-[480px] w-full">
-      <div className="pointer-events-none absolute inset-x-0 top-16 z-10 mx-auto flex w-[min(92%,48rem)] flex-col gap-2">
+    <div className="relative h-[calc(100dvh-var(--header-h))] min-h-[360px] w-full">
+      <div className="pointer-events-none absolute inset-x-0 top-16 z-10 mx-auto flex w-[min(94%,48rem)] flex-col gap-2">
         {denied && (
-          <p className="pointer-events-auto rounded-xl bg-red-100 px-4 py-3 text-red-900 shadow">
-            {t.forbidden}
-          </p>
+          <div className="pointer-events-auto">
+            <DismissibleNotice closeLabel={t.close}>
+              <p className="rounded-xl bg-red-100 px-4 py-3 text-red-900">{t.forbidden}</p>
+            </DismissibleNotice>
+          </div>
         )}
-        <div className="pointer-events-auto [&>p]:shadow [&>p]:backdrop-blur">
+        <div className="pointer-events-auto">
           <Banner viewer={viewer} />
         </div>
       </div>

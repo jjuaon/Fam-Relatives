@@ -23,7 +23,8 @@ import PersonPanel from "@/components/PersonPanel";
 import PersonSearch from "@/components/PersonSearch";
 import type { Lang } from "@/lib/format";
 import type { Dict } from "@/lib/i18n";
-import { computeStats, scopeFor } from "@/lib/stats";
+import { pickDefaultFocus } from "@/lib/hourglass";
+import { computeStats, lifeInfo, scopeFor } from "@/lib/stats";
 import type { PersonNode, TreeData } from "@/lib/types";
 
 const NODE_W = 208;
@@ -34,11 +35,11 @@ const UNION = 12;
 const INK = "#355872";
 const SKY = "#7AAACE";
 
-type PersonData = { person: PersonNode; selected: boolean; mine: boolean };
+type PersonData = { person: PersonNode; selected: boolean; mine: boolean; life: string | null };
 type UnionData = { a: string; b: string; kids: string[] };
 
 function PersonFlowNode({ data }: NodeProps<Node<PersonData>>) {
-  const { person, selected, mine } = data;
+  const { person, selected, mine, life } = data;
   const surname = person.masked ? null : (person.lastName ?? person.firstName);
   return (
     <div
@@ -52,6 +53,7 @@ function PersonFlowNode({ data }: NodeProps<Node<PersonData>>) {
       <span className="flex min-w-0 flex-col leading-tight">
         <span className="truncate text-base font-semibold text-ink">{person.nickname}</span>
         {surname && <span className="truncate text-xs text-ink/65">{surname}</span>}
+        {life && <span className="truncate text-[11px] text-ink/55">{life}</span>}
       </span>
       <Handle type="source" position={Position.Right} className="!opacity-0" />
     </div>
@@ -164,12 +166,20 @@ interface Props {
   today: string;
 }
 
+// Phones in portrait cannot show a wide left-to-right tree legibly, so there we
+// zoom to the relevant branch instead of fitting everyone into view.
+const isNarrow = () => window.matchMedia("(max-width: 639px)").matches;
+
 function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: Props) {
   const { fitView } = useReactFlow();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const firstRun = useRef(true);
 
   const base = useMemo(() => layout(tree), [tree]);
+  const startNodes = useMemo(() => {
+    const id = pickDefaultFocus(tree, highlightId);
+    return id ? [...scopeFor(tree, id, 2)].map((x) => ({ id: x })) : undefined;
+  }, [tree, highlightId]);
   const scope = useMemo(() => (selectedId ? scopeFor(tree, selectedId, 2) : null), [tree, selectedId]);
 
   // Which union (couple) dots light up: both partners in scope, or one partner plus a shared child.
@@ -190,7 +200,12 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
       id: p.id,
       type: "person",
       position: base.personPos.get(p.id)!,
-      data: { person: p, selected: p.id === selectedId, mine: p.id === highlightId },
+      data: {
+        person: p,
+        selected: p.id === selectedId,
+        mine: p.id === highlightId,
+        life: lifeInfo(p, today, lang, t.yearsUnit)?.value ?? null,
+      },
       style: { opacity: !scope || scope.has(p.id) ? 1 : 0.2, transition: "opacity .25s" },
     }));
     const unions: Node[] = base.unionNodes.map((u) => ({
@@ -198,7 +213,7 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
       style: { ...u.style, opacity: !scope || unionScope.has(u.id) ? 1 : 0.2, transition: "opacity .25s" },
     }));
     return [...persons, ...unions];
-  }, [tree, base, scope, unionScope, selectedId, highlightId]);
+  }, [tree, base, scope, unionScope, selectedId, highlightId, today, lang, t.yearsUnit]);
 
   const edges = useMemo(() => {
     const lit = (id: string) => (scope ? scope.has(id) || unionScope.has(id) : true);
@@ -220,9 +235,16 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
       return;
     }
     const timer = window.setTimeout(() => {
+      const narrow = isNarrow();
       if (scope) {
-        fitView({ nodes: [...scope].map((id) => ({ id })), duration: 600, padding: 0.3, maxZoom: 1.2 });
-      } else {
+        fitView({
+          nodes: [...scope].map((id) => ({ id })),
+          duration: 600,
+          padding: 0.3,
+          minZoom: narrow ? 0.6 : 0.1,
+          maxZoom: 1.2,
+        });
+      } else if (!narrow) {
         fitView({ duration: 600, padding: 0.25, maxZoom: 1.1 });
       }
     }, 140);
@@ -230,7 +252,7 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
   }, [selectedId, scope, fitView]);
 
   const selected = selectedId ? tree.persons.find((p) => p.id === selectedId) : undefined;
-  const stats = selected ? computeStats(tree, selected.id, today) : null;
+  const stats = selected ? computeStats(tree, selected.id) : null;
   const searchable = useMemo(
     () =>
       tree.persons.map((p) => ({
@@ -244,7 +266,7 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
 
   return (
     <div className="relative h-full w-full">
-      <div className={`h-full w-full ${selected ? "max-md:pb-[50%] md:pr-[23rem]" : ""}`}>
+      <div className={`h-full w-full ${selected ? "pr-[calc(min(22rem,60vw)+1rem)] max-md:portrait:pb-[52%] max-md:portrait:pr-0" : ""}`}>
         <ReactFlow
           className="!bg-transparent"
           nodes={nodes}
@@ -259,6 +281,11 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
           maxZoom={1.6}
           onNodeClick={(_, node) => {
             if (node.type === "person") setSelectedId(node.id);
+          }}
+          onInit={(rf) => {
+            if (isNarrow() && startNodes) {
+              rf.fitView({ nodes: startNodes, padding: 0.2, minZoom: 0.7, maxZoom: 1.1 });
+            }
           }}
           onPaneClick={() => setSelectedId(null)}
           proOptions={{ hideAttribution: true }}
@@ -297,6 +324,7 @@ function Inner({ tree, highlightId, hint, t, lang, canEdit, canDelete, today }: 
         <PersonPanel
           person={selected}
           stats={stats}
+          today={today}
           t={t}
           lang={lang}
           canEdit={canEdit}
