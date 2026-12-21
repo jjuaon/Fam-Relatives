@@ -49,9 +49,16 @@ therefore fails. With the OAuth2 type Supabase uses the access token and LINE's 
    - Authorization URL: `https://access.line.me/oauth2/v2.1/authorize`
    - Token URL: `https://api.line.me/oauth2/v2.1/token`
    - UserInfo URL: `https://api.line.me/oauth2/v2.1/userinfo`
-   - Scopes: `profile openid` (if the dashboard has no scopes field, set them through the API)
+   - Scopes: `profile openid`. LINE's UserInfo endpoint requires the `openid` scope (name and picture need `profile`).
+     If the dashboard has no scopes field, set them through the API.
    - Turn **allow users without email** ON (LINE accounts usually have no email; Supabase requires an email by default).
 3. Set `NEXT_PUBLIC_LINE_PROVIDER_ID=custom:line` in `.env.local` and in Vercel, then restart / redeploy.
+
+Confirmed by the Supabase Auth log: an OIDC-type provider fails with
+`failed to verify ID token: unexpected signature algorithm "HS256"; expected ["ES256"]`. The provider type cannot be
+changed after creation, so delete it and create an OAuth2 one.
+If the OAuth2 provider with `profile openid` hits the same HS256 error (it still reads the ID token), use scopes
+`profile` and UserInfo URL `https://api.line.me/v2/profile` instead.
 
 Still unverified: how Supabase maps LINE's userinfo fields (`sub`, `name`, `picture`) for the OAuth2 type. Test once with
 your own LINE account. If it fails you land on `/login?error=1`; Google and invite links keep working.

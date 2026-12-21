@@ -5,7 +5,7 @@ import { signInWithGoogle, signInWithLine } from "@/app/auth/actions";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ invite?: string; error?: string }>;
+  searchParams: Promise<{ invite?: string; error?: string; why?: string; detail?: string }>;
 }) {
   const { t } = await getDict();
   const sp = await searchParams;
@@ -21,6 +21,14 @@ export default async function LoginPage({
       {sp.error && (
         <p className="rounded-xl bg-red-100 px-4 py-3 text-red-800" role="alert">
           Login failed. Please try again.
+          {sp.why && /^[a-z0-9_]{1,60}$/i.test(sp.why) && (
+            <span className="mt-1 block text-sm text-red-800/80">
+              Reason code: <code>{sp.why}</code>
+            </span>
+          )}
+          {process.env.NODE_ENV !== "production" && sp.detail && (
+            <span className="mt-1 block break-words text-sm text-red-900">Dev only: {sp.detail}</span>
+          )}
         </p>
       )}
 
